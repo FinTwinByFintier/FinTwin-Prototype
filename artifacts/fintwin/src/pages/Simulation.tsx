@@ -1,864 +1,660 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Link, useLocation } from "wouter";
-import { useSimulation, SCENARIOS } from "@/context/SimulationContext";
-import { useOnboarding } from "@/context/OnboardingContext";
-import { useSubscription } from "@/context/SubscriptionContext";
-import { UpgradeModal } from "@/components/UpgradeModal";
-import { useTranslation } from "react-i18next";
-import { useLanguage } from "@/context/LanguageContext";
-import { Slider } from "@/components/ui/slider";
-import { Button } from "@/components/ui/button";
-import { CommitmentsSheet } from "@/components/CommitmentsSheet";
-import { requestLoanQuote } from "@/lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState, type ElementType, type ReactNode } from 'react';
+import { Link, useLocation, useSearch } from 'wouter';
+import { Trans, useTranslation } from 'react-i18next';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  X, RotateCcw, BarChart3, Leaf, Wallet, Timer, TrendingUp, TrendingDown,
-  Users, Zap, Home, CreditCard, Sun, Cpu, Clock, Bell, AlertCircle,
-  ChevronDown, Package, ReceiptText, Loader2, Lock, Sparkles, Save,
-  History, Trash2, ShieldAlert,
-} from "lucide-react";
+  AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Calculator, ChevronDown, Clock, Compass, CreditCard, History, Home as HomeIcon,
+  Landmark, Leaf, Loader2, Lock, Minus, Package, Sun, TrendingDown, Users, Snowflake, Sparkles,
+} from 'lucide-react';
+import { FREE_SCENARIOS, SCENARIOS, type FieldSource, type ScenarioId, type SimInputs, type SimResult, type SimSide } from '@workspace/core';
+import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { MsgText } from '@/components/common/Msg';
+import { WhyButton } from '@/components/common/Why';
+import { SourceTag } from '@/components/common/SourceTag';
+import { Term } from '@/components/common/Term';
+import { EmptyState, ErrorState, LoadingState } from '@/components/common/QueryState';
+import { SimSlider, SimChoice } from '@/components/simulation/SimSlider';
+import { SimChart } from '@/components/simulation/SimChart';
+import { UpgradeDialog } from '@/components/simulation/UpgradeDialog';
+import { GuidedTour, type TourStep } from '@/components/simulation/GuidedTour';
+import { useAuth } from '@/context/AuthContext';
+import { api, ApiError, qk, type Me, type SimRun } from '@/lib/api';
+import { formatDate, formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
-/* Scenarios free for all tiers */
-const FREE_SCENARIOS = new Set(['New Hire', 'New Loan']);
+/* What-if simulation. Every number comes from POST /api/simulate — the
+   browser only collects slider values and displays the server result. */
 
-/* ── Delta chip ────────────────────────────────────────────── */
-function Delta({ sim, base, higherBetter = true, unit = '' }: {
-  sim: number; base: number; higherBetter?: boolean; unit?: string;
-}) {
+type Result = SimResult & { id: number | null };
+type Status = 'loading' | 'ready' | 'error' | 'incomplete';
+
+const SCENARIO_ICONS: Record<ScenarioId, ElementType> = {
+  hire: Users,
+  revenue_drop: TrendingDown,
+  rent_increase: HomeIcon,
+  late_payments: Clock,
+  new_loan: CreditCard,
+  equipment: Package,
+  seasonal: Snowflake,
+};
+
+type Unit = 'money' | 'percent' | 'months' | 'people' | 'rate';
+type Control =
+  | { kind: 'slider'; key: keyof SimInputs; min: number; max: number; step: number; unit: Unit; editable?: boolean; maxDecimals?: number }
+  | { kind: 'choice'; key: 'lateDays' | 'equipmentType'; options: Array<number | string> };
+
+/* Slider ranges follow normalizeInputs() in @workspace/core (hire count capped at 10 here). */
+const CONTROLS: Record<ScenarioId, Control[]> = {
+  hire: [
+    { kind: 'slider', key: 'hireCount', min: 1, max: 10, step: 1, unit: 'people' },
+    { kind: 'slider', key: 'hireSalary', min: 0, max: 10000, step: 10, unit: 'money', editable: true },
+  ],
+  revenue_drop: [
+    { kind: 'slider', key: 'dropPct', min: 0, max: 100, step: 1, unit: 'percent' },
+    { kind: 'slider', key: 'durationMonths', min: 1, max: 4, step: 1, unit: 'months' },
+  ],
+  rent_increase: [
+    { kind: 'slider', key: 'rentIncreasePct', min: 0, max: 200, step: 1, unit: 'percent' },
+  ],
+  late_payments: [
+    { kind: 'slider', key: 'latePct', min: 0, max: 100, step: 1, unit: 'percent' },
+    { kind: 'choice', key: 'lateDays', options: [30, 60, 90] },
+  ],
+  new_loan: [
+    { kind: 'slider', key: 'loanAmount', min: 0, max: 1_500_000, step: 500, unit: 'money', editable: true },
+    { kind: 'slider', key: 'loanTermMonths', min: 1, max: 84, step: 1, unit: 'months' },
+    { kind: 'slider', key: 'loanRatePct', min: 0, max: 30, step: 0.25, unit: 'rate', editable: true, maxDecimals: 2 },
+  ],
+  equipment: [
+    { kind: 'slider', key: 'equipmentCost', min: 0, max: 1_000_000, step: 500, unit: 'money', editable: true },
+    { kind: 'choice', key: 'equipmentType', options: ['general', 'solar', 'efficiency'] },
+  ],
+  seasonal: [
+    { kind: 'slider', key: 'dropPct', min: 0, max: 100, step: 1, unit: 'percent' },
+    { kind: 'slider', key: 'durationMonths', min: 1, max: 4, step: 1, unit: 'months' },
+  ],
+};
+
+const SOURCE_LABEL_KEYS: Record<string, string> = {
+  monthlyRevenue: 'why.input.sales',
+  materialsRate: 'why.input.materialsRate',
+  rent: 'simPage.input.rent',
+  utilities: 'why.input.utilities',
+  otherFixed: 'simPage.input.otherFixed',
+  avgSalary: 'simPage.input.avgSalary',
+  employees: 'why.input.employees',
+  loanPayments: 'why.input.loanPayments',
+  cashAvailable: 'why.input.cashAvailable',
+};
+
+const isFieldSource = (s: string | undefined): s is FieldSource | 'missing' =>
+  !!s && s !== 'scenario' && s !== 'calculated';
+
+/* ── Small building blocks ─────────────────────────────────── */
+
+function Card({ children, className, innerRef, ...rest }: { children: ReactNode; className?: string; innerRef?: React.Ref<HTMLDivElement> } & React.HTMLAttributes<HTMLDivElement>) {
+  return <div ref={innerRef} className={cn('bg-card border rounded-3xl p-5 shadow-sm', className)} {...rest}>{children}</div>;
+}
+
+function SectionTitle({ children, id }: { children: ReactNode; id?: string }) {
+  return <h2 id={id} className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground px-1 mb-3">{children}</h2>;
+}
+
+function Trend({ before, after, higherBetter }: { before: number; after: number; higherBetter: boolean }) {
   const { t } = useTranslation();
-  const diff = sim - base;
-  if (Math.abs(diff) < 0.05) return <span className="text-[10px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full">{t('common.noChange')}</span>;
-  const positive = higherBetter ? diff > 0 : diff < 0;
-  const sign = diff > 0 ? '+' : '';
-  const display = Number.isInteger(diff) ? diff : diff.toFixed(1);
+  if (before === after) {
+    return <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full"><Minus className="w-2.5 h-2.5" aria-hidden />{t('simPage.noChange')}</span>;
+  }
+  const up = after > before;
+  const good = higherBetter ? up : !up;
+  const Icon = up ? ArrowUp : ArrowDown;
   return (
-    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 ${positive ? 'text-emerald-700 bg-emerald-100' : 'text-red-600 bg-red-100'}`}>
-      {positive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
-      {sign}{display}{unit}
+    <span className={cn('inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full',
+      good ? 'text-emerald-700 bg-emerald-500/15 dark:text-emerald-300' : 'text-red-700 bg-red-500/15 dark:text-red-300')}>
+      <Icon className="w-2.5 h-2.5" aria-hidden />
+      {t(good ? 'simPage.better' : 'simPage.worse')}
     </span>
   );
 }
 
-/* ── Green color helper ─────────────────────────────────────── */
-function useGreenColor(score: number) {
+function BeforeAfter({ label, before, after, beforeValue, afterValue, higherBetter, alert }: {
+  label: ReactNode; before: string; after: string; beforeValue: number; afterValue: number; higherBetter: boolean; alert?: boolean;
+}) {
   const { t } = useTranslation();
-  if (score >= 75) return { text: "text-emerald-600", label: t('simulation.creditScore.strong') };
-  if (score >= 50) return { text: "text-amber-500",   label: t('simulation.creditScore.developing') };
-  return                 { text: "text-red-500",      label: t('simulation.creditScore.low') };
-}
-
-/* ── Section wrapper ────────────────────────────────────────── */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-3">
-      <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground px-1">{title}</p>
-      {children}
-    </div>
-  );
-}
-
-/* ── Slider row ─────────────────────────────────────────────── */
-function SliderRow({
-  label, value, min, max, step = 1, unit = '', onValueChange, displayVal,
-}: {
-  label: string; value: number; min: number; max: number; step?: number; unit?: string;
-  onValueChange: (v: number) => void; displayVal?: string;
-}) {
-  const show = displayVal ?? `${value}${unit}`;
-  return (
-    <div className="space-y-1.5">
-      <div className="flex justify-between items-center">
-        <span className="text-xs text-foreground">{label}</span>
-        <span className="text-xs font-semibold tabular-nums">{show}</span>
+    <div className={cn('rounded-2xl border px-4 py-3', alert ? 'border-red-500/40 bg-red-500/5' : 'bg-background/50')}>
+      <div className="text-xs text-muted-foreground mb-2 flex items-center justify-between gap-2 flex-wrap">
+        <span className="font-medium">{label}</span>
+        <Trend before={beforeValue} after={afterValue} higherBetter={higherBetter} />
       </div>
-      <Slider value={[value]} min={min} max={max} step={step} onValueChange={([v]) => onValueChange(v)} />
-      <div className="flex justify-between text-[10px] text-muted-foreground">
-        <span>{min}{unit}</span><span>{max}{unit}</span>
-      </div>
-    </div>
-  );
-}
-
-/* ── Stepper ─────────────────────────────────────────────────── */
-function Stepper({ label, value, min = 0, max = 10, onChange }: {
-  label: string; value: number; min?: number; max?: number; onChange: (v: number) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-xs">{label}</span>
-      <div className="flex items-center gap-2">
-        <button onClick={() => onChange(Math.max(min, value - 1))} className="w-7 h-7 rounded-lg border bg-muted flex items-center justify-center text-sm font-bold hover:bg-muted/80">−</button>
-        <span className="w-6 text-center font-semibold text-sm">{value}</span>
-        <button onClick={() => onChange(Math.min(max, value + 1))} className="w-7 h-7 rounded-lg border bg-muted flex items-center justify-center text-sm font-bold hover:bg-muted/80">+</button>
-      </div>
-    </div>
-  );
-}
-
-/* ── Toggle row ─────────────────────────────────────────────── */
-function ToggleRow({ label, sub, value, onChange, icon: Icon }: {
-  label: string; sub?: string; value: boolean; onChange: (v: boolean) => void; icon: React.ElementType;
-}) {
-  return (
-    <div
-      onClick={() => onChange(!value)}
-      className={`flex items-center gap-3 p-3 rounded-2xl border cursor-pointer transition-all ${
-        value ? 'border-emerald-500/40 bg-emerald-500/5' : 'hover:bg-muted/40'
-      }`}
-    >
-      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${value ? 'bg-emerald-500/10 text-emerald-600' : 'bg-muted text-muted-foreground'}`}>
-        <Icon className="w-4 h-4" />
-      </div>
-      <div className="flex-grow min-w-0">
-        <p className="text-xs font-medium">{label}</p>
-        {sub && <p className="text-[10px] text-muted-foreground">{sub}</p>}
-      </div>
-      {/* Toggle track */}
-      <div className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ${value ? 'bg-emerald-500' : 'bg-muted-foreground/30'}`}>
-        <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${value ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0.5 rtl:-translate-x-0.5'}`} />
-      </div>
-    </div>
-  );
-}
-
-/* ── Projected cash flow mini-chart ─────────────────────────── */
-const CHART_H = 64; // px — must match h-16
-
-function MiniChart({ data, baseline }: {
-  data: Array<{ month: string; income: number; expense: number }>;
-  baseline: Array<{ month: string; income: number; expense: number }>;
-}) {
-  const maxVal = Math.max(
-    ...data.map(d => d.income), ...data.map(d => d.expense),
-    ...baseline.map(d => d.income), ...baseline.map(d => d.expense),
-    1, // prevent division by zero
-  );
-  return (
-    <div className="flex gap-2" style={{ height: CHART_H + 16 }}>
-      {data.map((d, i) => (
-        <div key={d.month} className="flex-1 flex flex-col items-center gap-1">
-          {/* bar area — fixed height, clipped, bars grow from bottom via absolute positioning */}
-          <div className="relative w-full overflow-hidden rounded-t-md flex gap-0.5" style={{ height: CHART_H }}>
-            {/* income bar */}
-            <div className="relative flex-1 h-full">
-              <motion.div
-                key={`inc-${d.income}`}
-                initial={{ height: 0 }}
-                animate={{ height: Math.max(3, Math.round((d.income / maxVal) * CHART_H)) }}
-                transition={{ duration: 0.4, delay: i * 0.05 }}
-                className="absolute bottom-0 left-0 right-0 bg-primary rounded-t-md"
-              />
-            </div>
-            {/* expense bar */}
-            <div className="relative flex-1 h-full">
-              <motion.div
-                key={`exp-${d.expense}`}
-                initial={{ height: 0 }}
-                animate={{ height: Math.max(3, Math.round((d.expense / maxVal) * CHART_H)) }}
-                transition={{ duration: 0.4, delay: i * 0.05 + 0.03 }}
-                className="absolute bottom-0 left-0 right-0 bg-muted-foreground/30 rounded-t-md"
-              />
-            </div>
-          </div>
-          <span className="text-[10px] text-muted-foreground">{d.month}</span>
+      <div className="flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t('simPage.now')}</p>
+          <p className="text-sm font-semibold tabular-nums">{before}</p>
         </div>
-      ))}
+        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 mb-1 rtl-flip" aria-hidden />
+        <div className="min-w-0 text-end">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t('simPage.inScenario')}</p>
+          <p className={cn('text-base font-bold tabular-nums', alert && 'text-red-600 dark:text-red-400')}>{after}</p>
+        </div>
+      </div>
     </div>
   );
 }
 
-/* ── Scenario key → translation key mapping ─────────────────── */
-const SCENARIO_T_KEYS: Record<string, string> = {
-  'New Hire':          'simulation.scenarios.newHire',
-  'New Loan':          'simulation.scenarios.newLoan',
-  'Sales Shock −20%':  'simulation.scenarios.salesShock',
-  'Energy Cost +20%':  'simulation.scenarios.energyCost',
-  'Solar Panels':      'simulation.scenarios.solarPanels',
-  'Late Payment 60d':  'simulation.scenarios.latePayment',
-};
-
-/* ── Main page ───────────────────────────────────────────────── */
-export default function Simulation() {
-  const [, navigate] = useLocation();
-  const { state } = useOnboarding();
-  const { hasPremium, plan } = useSubscription();
+function SourceChip({ source }: { source: string | undefined }) {
   const { t } = useTranslation();
-  const { toggleLanguage } = useLanguage();
-  const {
-    overrides, setOverride, resetOverrides, applyScenario, activeScenario,
-    result, baseline, baseState, displayName,
-    isRunning, aiInsight, scenarios, saveScenario, loadScenario, deleteScenario,
-  } = useSimulation();
+  if (isFieldSource(source)) return <SourceTag source={source} />;
+  return (
+    <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full border whitespace-nowrap bg-primary/10 text-primary border-primary/30">
+      {t(source === 'scenario' ? 'simPage.source.scenario' : 'simPage.source.calculated')}
+    </span>
+  );
+}
 
-  const [commitmentsOpen, setCommitmentsOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [quoting, setQuoting] = useState(false);
+/* ── Page ──────────────────────────────────────────────────── */
+
+export default function Simulation() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const search = useSearch();
+  const isPremium = user?.plan === 'premium';
+
+  const profileQ = useQuery({ queryKey: qk.profile, queryFn: api.profile });
+  const runsQ = useQuery({ queryKey: qk.simulations, queryFn: api.simulations });
+
+  const [scenario, setScenario] = useState<ScenarioId>('hire');
+  const [inputsBy, setInputsBy] = useState<Partial<Record<ScenarioId, SimInputs>>>({});
+  const [result, setResult] = useState<Result | null>(null);
+  const [status, setStatus] = useState<Status>('loading');
+  const [pending, setPending] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [formulaOpen, setFormulaOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [scenariosOpen, setScenariosOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [afterUpgrade, setAfterUpgrade] = useState<{ scenario: ScenarioId; inputs?: SimInputs } | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
 
-  const handleSaveScenario = async () => {
-    const name = window.prompt("Name this scenario", `Scenario ${scenarios.length + 1}`);
-    if (name === null) return;
-    setSaving(true);
+  const seq = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  const flashTimer = useRef<number | undefined>(undefined);
+  const inputsRef = useRef(inputsBy);
+  inputsRef.current = inputsBy;
+  const scenarioRef = useRef(scenario);
+  scenarioRef.current = scenario;
+
+  /* Tour targets */
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const slidersRef = useRef<HTMLDivElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const applyRef = useRef<HTMLAnchorElement>(null);
+
+  const run = useCallback(async (s: ScenarioId, inputs: SimInputs, save: boolean, init = false) => {
+    const my = ++seq.current;
+    setPending(true);
     try {
-      await saveScenario(name);
-      setScenariosOpen(true);
+      const r = await api.simulate(s, inputs, save);
+      if (save) {
+        void qc.invalidateQueries({ queryKey: qk.simulations });
+        window.clearTimeout(flashTimer.current);
+        setSavedFlash(true);
+        flashTimer.current = window.setTimeout(() => setSavedFlash(false), 2500);
+      }
+      if (my !== seq.current) return; // a newer request is on its way
+      // First run of a scenario: take the server's defaults (from the user's data).
+      if (init) setInputsBy((prev) => ({ ...prev, [s]: r.inputs }));
+      setResult(r);
+      setStatus('ready');
+    } catch (e) {
+      if (my !== seq.current) return;
+      if (e instanceof ApiError && e.status === 400 && e.code === 'profile_incomplete') setStatus('incomplete');
+      else if (e instanceof ApiError && e.status === 402) {
+        setAfterUpgrade({ scenario: s, inputs });
+        setUpgradeOpen(true);
+        setStatus((st) => (st === 'loading' ? 'error' : st));
+      } else setStatus('error');
     } finally {
-      setSaving(false);
+      if (my === seq.current) setPending(false);
+    }
+  }, [qc]);
+
+  const select = useCallback((s: ScenarioId, inputs?: SimInputs) => {
+    if (!isPremium && !FREE_SCENARIOS.includes(s)) {
+      setAfterUpgrade({ scenario: s, inputs });
+      setUpgradeOpen(true);
+      return;
+    }
+    window.clearTimeout(timer.current);
+    setScenario(s);
+    const known = inputs ?? inputsRef.current[s];
+    if (inputs) setInputsBy((prev) => ({ ...prev, [s]: inputs }));
+    void run(s, known ?? {}, false, !known);
+  }, [isPremium, run]);
+
+  // First load — only once the profile has monthly numbers (otherwise the empty state shows).
+  const started = useRef(false);
+  const hasNumbers = profileQ.data ? profileQ.data.profile.monthlyRevenue != null : null;
+  useEffect(() => {
+    if (started.current) return;
+    if (hasNumbers === true || profileQ.isError) {
+      started.current = true;
+      void run('hire', {}, false, true);
+    }
+  }, [hasNumbers, profileQ.isError, run]);
+  useEffect(() => () => { window.clearTimeout(timer.current); window.clearTimeout(flashTimer.current); }, []);
+
+  // ?upgrade=1 opens the upgrade screen (linked from Profile).
+  useEffect(() => {
+    if (new URLSearchParams(search).get('upgrade') === '1') setUpgradeOpen(true);
+  }, [search]);
+
+  const onUpgradeOpenChange = (open: boolean) => {
+    setUpgradeOpen(open);
+    if (!open && new URLSearchParams(search).get('upgrade') === '1') setLocation('/simulation', { replace: true });
+  };
+
+  const onUpgraded = () => {
+    const next = afterUpgrade;
+    setAfterUpgrade(null);
+    if (next) {
+      window.clearTimeout(timer.current);
+      setScenario(next.scenario);
+      const known = next.inputs ?? inputsRef.current[next.scenario];
+      if (next.inputs) setInputsBy((prev) => ({ ...prev, [next.scenario]: next.inputs }));
+      void run(next.scenario, known ?? {}, false, !known);
     }
   };
 
-  const businessName = displayName;
-  const gc = useGreenColor(result.greenScore);
-  const baseGc = useGreenColor(baseline.greenScore);
+  const setValue = (key: keyof SimInputs, v: number | string, commit: boolean) => {
+    const s = scenarioRef.current;
+    const next = { ...(inputsRef.current[s] ?? {}), [key]: v } as SimInputs;
+    inputsRef.current = { ...inputsRef.current, [s]: next };
+    setInputsBy(inputsRef.current);
+    window.clearTimeout(timer.current);
+    if (commit) void run(s, next, true);
+    else timer.current = window.setTimeout(() => void run(s, next, false), 150);
+  };
 
-  const hasNoCommitments = state.commitments.length === 0;
-
-  const fmt = (n: number) => n.toLocaleString('en-JO');
-
-  const handleApplyForLoan = async () => {
-    setQuoting(true);
-    try {
-      await requestLoanQuote({
-        amount: overrides.newLoanAmount,
-        tenor_months: overrides.loanTermMonths,
-        loan_category: "Business",
-        loan_type: "Business financing",
-      });
-    } catch {
-      // Quote is best-effort; still continue into prescreening
-    } finally {
-      setQuoting(false);
+  /* Guided tour: first visit only (stored on the user); "Guide me" replays it. */
+  const tourShown = useRef(false);
+  useEffect(() => {
+    if (user && !user.tourCompleted && status === 'ready' && !tourShown.current && !upgradeOpen) {
+      tourShown.current = true;
+      setTourOpen(true);
     }
-    navigate(
-      `/loan-prescreening?productId=new-loan&amount=${overrides.newLoanAmount}&term=${overrides.loanTermMonths}`,
+  }, [user, status, upgradeOpen]);
+
+  const closeTour = useCallback((completed: boolean) => {
+    setTourOpen(false);
+    if (user && !user.tourCompleted) {
+      api.updateAccount({ tourCompleted: true })
+        .then((r) => qc.setQueryData<Me | null>(qk.me, (old) => (old ? { ...old, user: r.user } : old)))
+        .catch(() => toast({ title: t('ui.toast.error'), variant: 'destructive' }));
+    }
+    if (completed) toast({ title: t('simPage.tour.doneToast') });
+  }, [user, qc, toast, t]);
+
+  const tourSteps = useMemo<TourStep[]>(() => (
+    (['picker', 'sliders', 'result', 'cards', 'chart', 'apply'] as const).map((k) => ({
+      target: { picker: pickerRef, sliders: slidersRef, result: resultRef, cards: cardsRef, chart: chartRef, apply: applyRef }[k],
+      title: t(`simPage.tour.${k}.title`),
+      body: t(`simPage.tour.${k}.body`),
+    }))
+  ), [t]);
+
+  const restore = (r: SimRun) => select(r.scenario, r.inputs);
+
+  const profile = profileQ.data?.profile;
+  const noNumbers = status === 'incomplete' || (profileQ.isSuccess && profile?.monthlyRevenue == null);
+  const inputs = inputsBy[scenario] ?? {};
+  const shown = result;
+
+  /* Formatting helpers */
+  const fmtUnit = (unit: Unit, v: number) => {
+    switch (unit) {
+      case 'money': return formatMoney(v);
+      case 'percent': return formatPercent(v);
+      case 'months': return t('simPage.unit.months', { n: formatNumber(v) });
+      case 'people': return t('simPage.unit.people', { n: formatNumber(v) });
+      case 'rate': return v === 0 ? t('simPage.rateNotSet') : formatPercent(v, 2);
+    }
+  };
+  const runwayText = (side: SimSide) =>
+    side.runwayCovers ? t('ui.cashCovers') : side.runwayMonths != null ? t('simPage.unit.months', { n: formatNumber(side.runwayMonths, 1) }) : '—';
+
+  const applyButton = (ref?: React.Ref<HTMLAnchorElement>) => (
+    <Button asChild className="gap-2 rounded-full">
+      <Link href="/loans" ref={ref}>
+        <Landmark className="w-4 h-4" aria-hidden />
+        {t('simPage.applyLoan')}
+        <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden />
+      </Link>
+    </Button>
+  );
+
+  const helpFor = (key: keyof SimInputs): string | undefined => {
+    if (key === 'hireSalary') return profile?.avgSalary != null ? t('simPage.help.hireSalary', { amount: formatMoney(profile.avgSalary) }) : t('simPage.help.hireSalaryNone');
+    if (key === 'loanRatePct') return t('simPage.help.loanRate');
+    if (key === 'loanTermMonths') return t('simPage.help.loanTerm');
+    if (key === 'equipmentCost') return t('simPage.help.equipmentCost');
+    if (key === 'rentIncreasePct') return profile?.rent != null ? t('simPage.help.rent', { amount: formatMoney(profile.rent) }) : undefined;
+    return undefined;
+  };
+
+  /* ── Render ── */
+  let body: ReactNode;
+  if (noNumbers) {
+    body = (
+      <Card>
+        <EmptyState
+          icon={<Calculator className="w-5 h-5" aria-hidden />}
+          title={t('simPage.empty.title')}
+          body={t('simPage.empty.body')}
+          action={<Button asChild className="mt-2"><Link href="/onboarding">{t('simPage.empty.action')}</Link></Button>}
+        />
+      </Card>
     );
-  };
+  } else if ((status === 'loading' || profileQ.isLoading) && !result) {
+    body = <LoadingState label={t('simPage.loading')} />;
+  } else if (status === 'error' && !result) {
+    body = <Card><ErrorState onRetry={() => select(scenario)} /></Card>;
+  } else {
+    body = (
+      <div className="space-y-6">
+        {/* Scenario picker */}
+        <section aria-labelledby="sim-picker">
+          <SectionTitle id="sim-picker">{t('simPage.pickerTitle')}</SectionTitle>
+          <div ref={pickerRef} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            {SCENARIOS.map((s) => {
+              const Icon = SCENARIO_ICONS[s];
+              const locked = !isPremium && !FREE_SCENARIOS.includes(s);
+              const active = scenario === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => select(s)}
+                  aria-pressed={active}
+                  aria-label={locked ? `${t(`sim.scenario.${s}`)} — ${t('simPage.premiumOnly')}` : undefined}
+                  className={cn(
+                    'flex flex-col gap-1.5 px-3 py-2.5 rounded-xl border text-start transition-all text-xs font-medium min-h-[64px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    locked ? 'border-dashed text-muted-foreground hover:bg-muted/40'
+                      : active ? 'border-primary bg-primary/10 text-primary shadow-sm'
+                        : 'bg-card hover:border-primary/40 hover:bg-muted/40',
+                  )}
+                >
+                  <span className="flex items-center gap-2 w-full">
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden />
+                    <span className="leading-tight flex-1">{t(`sim.scenario.${s}`)}</span>
+                    {locked && <Lock className="w-3 h-3 shrink-0" aria-hidden />}
+                  </span>
+                  {locked && <span className="text-[10px] leading-tight">{t('simPage.premiumOnly')}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          {/* Controls */}
+          <div className="lg:col-span-2 space-y-6">
+            <section aria-labelledby="sim-controls">
+              <SectionTitle id="sim-controls">{t('simPage.controlsTitle', { scenario: t(`sim.scenario.${scenario}`) })}</SectionTitle>
+              <Card innerRef={slidersRef} className="space-y-5">
+                {CONTROLS[scenario].map((c) => {
+                  const label = t(`simPage.control.${scenario}.${c.key}`);
+                  if (c.kind === 'choice') {
+                    const options = c.options.map((o) => ({
+                      value: o,
+                      label: c.key === 'lateDays' ? t('simPage.unit.days', { n: o }) : t(`simPage.equipmentType.${o}`),
+                    }));
+                    return (
+                      <SimChoice
+                        key={c.key}
+                        label={label}
+                        value={inputs[c.key] as number | string | undefined}
+                        options={options}
+                        onSelect={(v) => setValue(c.key, v, true)}
+                      />
+                    );
+                  }
+                  const v = Number(inputs[c.key] ?? c.min);
+                  return (
+                    <SimSlider
+                      key={c.key}
+                      label={label}
+                      value={v}
+                      min={c.min}
+                      max={c.max}
+                      step={c.step}
+                      display={fmtUnit(c.unit, v)}
+                      minLabel={c.unit === 'rate' ? formatPercent(c.min) : fmtUnit(c.unit, c.min)}
+                      maxLabel={fmtUnit(c.unit, c.max)}
+                      editable={c.editable}
+                      editLabel={t('simPage.exactValue', { label })}
+                      suffix={c.unit === 'money' ? t('simPage.unit.currency') : c.unit === 'rate' ? '%' : undefined}
+                      maxDecimals={c.maxDecimals ?? 0}
+                      help={helpFor(c.key)}
+                      onChange={(n) => setValue(c.key, n, false)}
+                      onCommit={(n) => setValue(c.key, n, true)}
+                    />
+                  );
+                })}
+              </Card>
+            </section>
+
+            {/* Recent runs */}
+            <section aria-labelledby="sim-runs">
+              <div className="flex items-center justify-between">
+                <SectionTitle id="sim-runs"><span className="inline-flex items-center gap-1.5"><History className="w-3.5 h-3.5" aria-hidden />{t('simPage.runs.title')}</span></SectionTitle>
+                <span role="status" aria-live="polite" className="text-[11px] text-emerald-700 dark:text-emerald-300 mb-3">{savedFlash ? t('simPage.runs.saved') : ''}</span>
+              </div>
+              <Card className="p-3">
+                {runsQ.isLoading ? <LoadingState className="py-6" />
+                  : runsQ.isError ? <ErrorState className="py-6" onRetry={() => runsQ.refetch()} />
+                    : !runsQ.data?.simulations.length ? <EmptyState className="py-6" title={t('simPage.runs.emptyTitle')} body={t('simPage.runs.emptyBody')} />
+                      : (
+                        <ul className="space-y-1.5">
+                          {runsQ.data.simulations.map((r) => {
+                            const locked = !isPremium && !FREE_SCENARIOS.includes(r.scenario);
+                            return (
+                              <li key={r.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => restore(r)}
+                                  className="w-full text-start rounded-xl border px-3 py-2.5 hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  aria-label={t('simPage.runs.restoreAria', { scenario: t(`sim.scenario.${r.scenario}`), date: formatDate(r.createdAt) })}
+                                >
+                                  <span className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold flex items-center gap-1.5">
+                                      {locked && <Lock className="w-3 h-3" aria-hidden />}
+                                      {t(`sim.scenario.${r.scenario}`)}
+                                    </span>
+                                    <span className="text-[10px] text-muted-foreground">{formatDate(r.createdAt)}</span>
+                                  </span>
+                                  <span className="block text-[11px] text-muted-foreground mt-0.5" dir="auto">
+                                    {t('simPage.runs.summary', { before: formatMoney(r.result.before.leftover), after: formatMoney(r.result.after.leftover) })}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+              </Card>
+            </section>
+          </div>
+
+          {/* Results */}
+          <div className={cn('lg:col-span-3 space-y-5 transition-opacity duration-200', pending && 'opacity-70')} aria-busy={pending}>
+            {status === 'error' && (
+              <div role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-destructive shrink-0" aria-hidden />{t('simPage.runError')}</span>
+                <Button size="sm" variant="outline" onClick={() => select(scenario)}>{t('ui.retry')}</Button>
+              </div>
+            )}
+            {shown && (
+              <>
+                <div ref={resultRef} className="bg-primary/5 border border-primary/20 rounded-3xl p-4 flex items-start gap-3" aria-live="polite">
+                  <span className="w-8 h-8 rounded-xl bg-primary/15 flex items-center justify-center shrink-0 mt-0.5" aria-hidden>
+                    {pending ? <Loader2 className="w-4 h-4 text-primary animate-spin" /> : <Sparkles className="w-4 h-4 text-primary" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1">{t('simPage.resultTitle')}</p>
+                    <p className="text-sm font-medium text-foreground leading-relaxed"><MsgText msg={shown.resultLine} /></p>
+                  </div>
+                </div>
+
+                <Card innerRef={cardsRef}>
+                  <h3 className="font-semibold text-sm mb-3">{t('simPage.beforeAfter')}</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <BeforeAfter label={<Term id="leftover" />} before={formatMoney(shown.before.leftover)} after={formatMoney(shown.after.leftover)}
+                      beforeValue={shown.before.leftover} afterValue={shown.after.leftover} higherBetter alert={shown.after.leftover < 0} />
+                    <BeforeAfter label={t('simPage.monthlyCosts')} before={formatMoney(shown.before.monthlyCosts)} after={formatMoney(shown.after.monthlyCosts)}
+                      beforeValue={shown.before.monthlyCosts} afterValue={shown.after.monthlyCosts} higherBetter={false} />
+                    <BeforeAfter label={<Term id="credit" />} before={t('simPage.points', { n: shown.before.creditScore })} after={t('simPage.points', { n: shown.after.creditScore })}
+                      beforeValue={shown.before.creditScore} afterValue={shown.after.creditScore} higherBetter />
+                    <BeforeAfter label={<Term id="green" />} before={t('simPage.points', { n: shown.before.greenScore })} after={t('simPage.points', { n: shown.after.greenScore })}
+                      beforeValue={shown.before.greenScore} afterValue={shown.after.greenScore} higherBetter />
+                    <BeforeAfter
+                      label={<Term id="runway" />}
+                      before={runwayText(shown.before)}
+                      after={runwayText(shown.after)}
+                      beforeValue={shown.before.runwayCovers ? Number.POSITIVE_INFINITY : shown.before.runwayMonths ?? 0}
+                      afterValue={shown.after.runwayCovers ? Number.POSITIVE_INFINITY : shown.after.runwayMonths ?? 0}
+                      higherBetter
+                      alert={!shown.after.runwayCovers}
+                    />
+                    {shown.scenario === 'new_loan' && (
+                      <div className="rounded-2xl border px-4 py-3 bg-background/50">
+                        <p className="text-xs text-muted-foreground font-medium mb-2">{t('simPage.newLoanPayment')}</p>
+                        <p className="text-base font-bold tabular-nums">{formatMoney(shown.newLoanMonthlyPayment)}</p>
+                        {!(Number(shown.inputs.loanRatePct) > 0) && <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">{t('simPage.help.loanRate')}</p>}
+                      </div>
+                    )}
+                  </div>
+                </Card>
+
+                <Card innerRef={chartRef}>
+                  <div className="mb-3">
+                    <h3 className="font-semibold text-sm">{t('simPage.chart.title')}</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">{t('simPage.chart.subtitle')}</p>
+                  </div>
+                  <SimChart projection={shown.projection} scenario={shown.scenario} />
+                </Card>
+
+                {shown.insights.length > 0 && (
+                  <Card>
+                    <h3 className="font-semibold text-sm mb-3">{t('simPage.insightsTitle')}</h3>
+                    <ul className="space-y-3">
+                      {shown.insights.map((ins) => {
+                        const Icon = ins.id === 'negative_cash_flow' || ins.id === 'temporary_dip' ? AlertTriangle : ins.id === 'score_change' ? Compass : ins.id === 'green_unlocked' ? Leaf : Sun;
+                        return (
+                          <li key={ins.id} className="flex items-start gap-3">
+                            <span className={cn('w-8 h-8 rounded-xl flex items-center justify-center shrink-0',
+                              ins.id === 'negative_cash_flow' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : ins.id === 'temporary_dip' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : ins.id === 'green_unlocked' || ins.id === 'solar_payback' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-primary/10 text-primary')} aria-hidden>
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="text-sm leading-relaxed"><MsgText msg={ins} /></p>
+                              <div className="flex items-center gap-3 flex-wrap">
+                                <WhyButton why={ins.why} title={t(`simPage.insight.${ins.id}`)} />
+                                {(ins.id === 'green_unlocked' || ins.id === 'score_change') && (
+                                  <Link href="/loans" className="text-xs font-medium text-primary hover:underline">{t(`simPage.option.${ins.id}`)}</Link>
+                                )}
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </Card>
+                )}
+
+                {/* How this was calculated */}
+                <Card className="p-0 overflow-hidden">
+                  <Collapsible open={formulaOpen} onOpenChange={setFormulaOpen}>
+                    <CollapsibleTrigger className="w-full flex items-center justify-between gap-3 px-5 py-4 text-start hover:bg-muted/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <span className="font-semibold text-sm flex items-center gap-2"><Calculator className="w-4 h-4 text-muted-foreground" aria-hidden />{t('simPage.formula.title')}</span>
+                      <ChevronDown className={cn('w-4 h-4 text-muted-foreground transition-transform', formulaOpen && 'rotate-180')} aria-hidden />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="border-t px-5 py-4 space-y-4">
+                      <dl className="space-y-2">
+                        {shown.formula.lines.map((l, i) => (
+                          <div key={`${l.labelKey}-${i}`} className="flex items-center justify-between gap-3 text-sm">
+                            <dt className="text-muted-foreground flex items-center gap-2 flex-wrap min-w-0">{t(l.labelKey)}<SourceChip source={l.source} /></dt>
+                            <dd className="font-semibold tabular-nums shrink-0">{formatMoney(l.value)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <div className="rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+                        <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">{t('simPage.formula.rule')}</p>
+                        <MsgText msg={shown.formula.rule} />
+                      </div>
+                      <div>
+                        <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-2">{t('simPage.formula.sources')}</p>
+                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                          {Object.entries(shown.sources).map(([k, src]) => (
+                            <li key={k} className="flex items-center justify-between gap-2 text-xs">
+                              <span className="text-muted-foreground">{t(SOURCE_LABEL_KEYS[k] ?? k)}</span>
+                              <SourceTag source={src} />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </Card>
+
+                <p className="text-xs text-muted-foreground leading-relaxed px-1">
+                  <Trans i18nKey="simPage.disclosure" components={{ terms: <Link href="/terms" className="text-primary underline underline-offset-2" /> }} />
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-background font-sans">
-      {/* Header */}
-      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/dashboard" className="text-xl font-bold tracking-tight hover:opacity-90 transition-opacity">
-              Fin<span className="text-primary">Twin</span>
-            </Link>
-            <span className="text-[10px] font-bold uppercase tracking-widest bg-primary text-white px-2.5 py-1 rounded-full">
-              {t('simulation.simulationMode')}
-            </span>
+      <Navbar />
+      <main id="main" className="flex-grow container mx-auto px-4 py-6 sm:py-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">{t('simPage.title')}</h1>
+            <p className="text-sm text-muted-foreground mt-1 max-w-2xl">{t('simPage.subtitle')}</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleLanguage}
-              className="text-xs font-semibold px-3 py-1.5 rounded-full border border-border text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors"
-            >
-              {t('lang.switch')}
-            </button>
-            <Button variant="ghost" size="icon" className="relative text-muted-foreground">
-              <Bell className="w-5 h-5" />
-            </Button>
-            <button
-              onClick={() => setMenuOpen(o => !o)}
-              className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-primary font-semibold text-sm border border-primary/30"
-            >
-              {businessName.substring(0, 2).toUpperCase()}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Baseline banner */}
-      <div className="border-b bg-primary/5">
-        <div className="container mx-auto px-4 h-12 flex items-center justify-between">
-          <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-            <span className="font-semibold text-foreground">{t('simulation.digitalTwin')}</span>
-            {' · '}{t('simulation.simulating', { name: businessName })}
-            {' · '}{t('simulation.baseline')}
-            {isRunning && <Loader2 className="w-3 h-3 animate-spin text-primary" />}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline" size="sm" className="h-8 text-xs gap-1.5 relative"
-              onClick={() => setScenariosOpen(o => !o)}
-            >
-              <History className="w-3.5 h-3.5" />My Scenarios
-              {scenarios.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-primary text-white text-[9px] font-bold flex items-center justify-center">
-                  {scenarios.length}
-                </span>
-              )}
-            </Button>
-            <Button
-              variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
-              disabled={saving} onClick={handleSaveScenario}
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}Save
-            </Button>
-            <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5" onClick={resetOverrides}>
-              <RotateCcw className="w-3.5 h-3.5" />{t('simulation.resetButton')}
-            </Button>
-            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => navigate('/dashboard')}>
-              <X className="w-3.5 h-3.5" />{t('simulation.exitButton')}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* My Scenarios panel */}
-      <AnimatePresence>
-        {scenariosOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden border-b bg-muted/20"
-          >
-            <div className="container mx-auto px-4 py-4">
-              {scenarios.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-4">
-                  No saved scenarios yet — adjust the levers below and hit Save to keep a what-if for later.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {scenarios.map((s) => (
-                    <div key={s.id} className="bg-card border rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate">{s.name}</p>
-                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                          {s.credit_score_delta != null && s.credit_score_delta !== 0 && (
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${s.credit_score_delta > 0 ? 'text-emerald-700 bg-emerald-100' : 'text-red-600 bg-red-100'}`}>
-                              {s.credit_score_delta > 0 ? '+' : ''}{s.credit_score_delta} credit
-                            </span>
-                          )}
-                          {s.net_cash_delta != null && Math.abs(s.net_cash_delta) >= 1 && (
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${s.net_cash_delta > 0 ? 'text-emerald-700 bg-emerald-100' : 'text-red-600 bg-red-100'}`}>
-                              {s.net_cash_delta > 0 ? '+' : ''}{Math.round(s.net_cash_delta)} JOD
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button variant="ghost" size="sm" className="h-7 text-[10px] px-2" onClick={() => loadScenario(s.id)}>
-                          Load
-                        </Button>
-                        <button
-                          onClick={() => deleteScenario(s.id)}
-                          className="w-7 h-7 rounded-lg hover:bg-red-50 text-muted-foreground hover:text-red-600 flex items-center justify-center"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* No-commitments nudge */}
-      <AnimatePresence>
-        {hasNoCommitments && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-center justify-between gap-4 container mx-auto">
-              <div className="flex items-center gap-2 text-amber-700">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <p className="text-xs">{t('simulation.addCommitmentsNudge')}</p>
-              </div>
-              <Button size="sm" variant="outline" className="h-7 text-xs shrink-0 border-amber-300 text-amber-700 hover:bg-amber-100"
-                onClick={() => setCommitmentsOpen(true)}>
-                {t('simulation.addCommitments')}
+          <div className="flex items-center gap-2 flex-wrap">
+            {!noNumbers && status !== 'loading' && (
+              <Button variant="outline" className="gap-2 rounded-full" onClick={() => setTourOpen(true)}>
+                <Compass className="w-4 h-4" aria-hidden />{t('simPage.guideMe')}
               </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="flex-grow container mx-auto px-4 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-
-          {/* ── Left panel: Controls (2/5) ── */}
-          <div className="lg:col-span-2 space-y-6">
-
-            {/* Scenario cards */}
-            <Section title={t('simulation.scenariosTitle')}>
-              <div className="grid grid-cols-2 gap-2">
-                {(Object.keys(SCENARIOS) as Array<keyof typeof SCENARIOS>).map(s => {
-                  const icons: Record<string, React.ElementType> = {
-                    'New Hire': Users,
-                    'New Loan': CreditCard,
-                    'Sales Shock −20%': TrendingDown,
-                    'Energy Cost +20%': Zap,
-                    'Solar Panels': Sun,
-                    'Late Payment 60d': Clock,
-                  };
-                  const Icon = icons[s] ?? Package;
-                  const active = activeScenario === s;
-                  const displayLabel = SCENARIO_T_KEYS[s] ? t(SCENARIO_T_KEYS[s]) : s;
-                  // Gating: non-micro users without premium can only access free scenarios
-                  const locked = plan !== 'micro' && !hasPremium && !FREE_SCENARIOS.has(s);
-                  return (
-                    <button
-                      key={s}
-                      onClick={() => locked ? setUpgradeOpen(true) : applyScenario(s)}
-                      className={`flex flex-col gap-1.5 px-3 py-2.5 rounded-xl border text-start transition-all text-xs font-medium relative ${
-                        locked
-                          ? 'opacity-50 border-dashed cursor-pointer hover:opacity-60'
-                          : active
-                            ? 'border-primary bg-primary/8 text-primary shadow-sm'
-                            : 'hover:border-primary/30 hover:bg-muted/40'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 w-full">
-                        <Icon className={`w-4 h-4 shrink-0 ${locked ? 'text-muted-foreground' : active ? 'text-primary' : 'text-muted-foreground'}`} />
-                        <span className="leading-tight flex-1">{displayLabel}</span>
-                        {locked && <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}
-                      </div>
-                      {locked && (
-                        <span className="text-[10px] text-muted-foreground leading-tight">
-                          Upgrade to unlock
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </Section>
-
-            {/* Revenue */}
-            <Section title={t('simulation.revenueTitle')}>
-              <div className="bg-card border rounded-2xl p-4 space-y-4">
-                <SliderRow
-                  label={t('simulation.monthlyRevenue')}
-                  value={overrides.revenueMultiplier}
-                  min={50} max={200} unit="%"
-                  displayVal={`${fmt(Math.round(baseState.monthlyRevenue * overrides.revenueMultiplier / 100))} JOD (${overrides.revenueMultiplier}%)`}
-                  onValueChange={v => setOverride('revenueMultiplier', v)}
-                />
-                <div className="space-y-2">
-                  <p className="text-xs text-foreground">{t('simulation.clientLatePayment')}</p>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[0, 30, 60, 90].map(d => (
-                      <button
-                        key={d}
-                        onClick={() => setOverride('latePaymentDays', d)}
-                        className={`py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                          overrides.latePaymentDays === d
-                            ? 'bg-primary text-white border-primary'
-                            : 'border-muted text-muted-foreground hover:border-primary/30'
-                        }`}
-                      >
-                        {d === 0 ? t('common.onTime') : `${d}d`}
-                      </button>
-                    ))}
-                  </div>
-                  {overrides.latePaymentDays > 0 && (
-                    <p className="text-[10px] text-amber-600 flex items-center gap-1">
-                      <AlertCircle className="w-3 h-3" />
-                      {t('simulation.lateDelayed', { amount: fmt(overrides.latePaymentAmount), days: overrides.latePaymentDays })}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </Section>
-
-            {/* People */}
-            <Section title={t('simulation.peopleTitle')}>
-              <div className="bg-card border rounded-2xl p-4 space-y-4">
-                <Stepper
-                  label={t('simulation.additionalEmployees')}
-                  value={overrides.extraEmployees}
-                  onChange={v => setOverride('extraEmployees', v)}
-                />
-                <SliderRow
-                  label={t('simulation.avgMonthlySalary')}
-                  value={overrides.avgSalaryJOD}
-                  min={200} max={2000} step={50} unit=" JOD"
-                  displayVal={`${fmt(overrides.avgSalaryJOD)} JOD`}
-                  onValueChange={v => setOverride('avgSalaryJOD', v)}
-                />
-                {overrides.extraEmployees > 0 && (
-                  <div className="bg-muted/40 rounded-xl px-3 py-2 text-xs text-muted-foreground">
-                    {t('simulation.additionalPayroll', { amount: fmt(overrides.extraEmployees * overrides.avgSalaryJOD) })}
-                  </div>
-                )}
-              </div>
-            </Section>
-
-            {/* Expenses */}
-            <Section title={t('simulation.expensesTitle')}>
-              <div className="bg-card border rounded-2xl p-4 space-y-4">
-                <SliderRow
-                  label={t('simulation.rentAdjustment')}
-                  value={overrides.rentMultiplier}
-                  min={50} max={200} unit="%"
-                  onValueChange={v => setOverride('rentMultiplier', v)}
-                />
-                <SliderRow
-                  label={t('simulation.utilitiesAdjustment')}
-                  value={overrides.utilitiesMultiplier}
-                  min={50} max={200} unit="%"
-                  onValueChange={v => setOverride('utilitiesMultiplier', v)}
-                />
-                <div className="space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-xs">{t('simulation.oneOffEquipment')}</span>
-                    <span className="text-xs font-semibold">{fmt(overrides.oneOffPurchaseJOD)} JOD</span>
-                  </div>
-                  <Slider
-                    value={[overrides.oneOffPurchaseJOD]}
-                    min={0} max={30000} step={500}
-                    onValueChange={([v]) => setOverride('oneOffPurchaseJOD', v)}
-                  />
-                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>0 JOD</span><span>30,000 JOD</span>
-                  </div>
-                  {overrides.oneOffPurchaseJOD > 0 && (
-                    <p className="text-[10px] text-muted-foreground">
-                      {t('simulation.spreadOverMonths', { amount: fmt(Math.round(overrides.oneOffPurchaseJOD / 12)) })}
-                    </p>
-                  )}
-                </div>
-                <button
-                  onClick={() => setCommitmentsOpen(true)}
-                  className="w-full flex items-center gap-2 text-xs text-primary hover:opacity-80 pt-2 border-t"
-                >
-                  <ReceiptText className="w-3.5 h-3.5" />
-                  {t('simulation.editCommitments', {
-                    count: state.commitments.length,
-                    total: fmt(state.commitments.reduce((s, c) => s + c.amountJOD, 0)),
-                  })}
-                </button>
-              </div>
-            </Section>
-
-            {/* Financing */}
-            <Section title={t('simulation.financingTitle')}>
-              <div className="bg-card border rounded-2xl p-4 space-y-4">
-                <div className="space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-xs">{t('simulation.newLoanAmount')}</span>
-                    <span className="text-xs font-semibold">{fmt(overrides.newLoanAmount)} JOD</span>
-                  </div>
-                  <Slider
-                    value={[overrides.newLoanAmount]}
-                    min={0} max={50000} step={1000}
-                    onValueChange={([v]) => setOverride('newLoanAmount', v)}
-                  />
-                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>0 JOD</span><span>50,000 JOD</span>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <p className="text-xs">{t('simulation.loanTerm')}</p>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[12, 24, 36, 48].map(t_mo => (
-                      <button
-                        key={t_mo}
-                        onClick={() => setOverride('loanTermMonths', t_mo)}
-                        className={`py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                          overrides.loanTermMonths === t_mo
-                            ? 'bg-primary text-white border-primary'
-                            : 'border-muted text-muted-foreground hover:border-primary/30'
-                        }`}
-                      >
-                        {t_mo}mo
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {overrides.newLoanAmount > 0 && (
-                  <div className="space-y-2">
-                    <div className="bg-muted/40 rounded-xl px-3 py-2 space-y-1 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">{t('simulation.monthlyRepayment')}</span>
-                        <span className="font-bold">{fmt(result.newLoanMonthlyPayment)} JOD</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">{t('simulation.interestRate')}</span>
-                        <span className="font-semibold text-emerald-600">{result.interestRate}% / yr</span>
-                      </div>
-                      <p className="text-[10px] text-muted-foreground mt-1">{t('simulation.rateAutoSet')}</p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="w-full h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
-                      disabled={quoting}
-                      onClick={handleApplyForLoan}
-                    >
-                      {quoting
-                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />{t('simulation.fetchingQuote')}</>
-                        : <>{t('simulation.applyForLoan')} <CreditCard className="w-3.5 h-3.5" /></>}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </Section>
-
-            {/* Green */}
-            <Section title={t('simulation.greenTitle')}>
-              <div className="bg-card border rounded-2xl p-4 space-y-3">
-                <ToggleRow
-                  label={t('simulation.solarPanels')}
-                  sub={t('simulation.solarPanelsSub')}
-                  value={overrides.solarPanels}
-                  onChange={v => setOverride('solarPanels', v)}
-                  icon={Sun}
-                />
-                <ToggleRow
-                  label={t('simulation.energyEfficiency')}
-                  sub={t('simulation.energyEfficiencySub')}
-                  value={overrides.energyEfficiency}
-                  onChange={v => setOverride('energyEfficiency', v)}
-                  icon={Cpu}
-                />
-              </div>
-            </Section>
-          </div>
-
-          {/* ── Right panel: Live metrics (3/5) ── */}
-          <div className={`lg:col-span-3 space-y-5 transition-opacity duration-200 ${isRunning ? 'opacity-60' : 'opacity-100'}`}>
-
-            {/* AI Insight */}
-            <motion.div layout className="bg-primary/5 border border-primary/20 rounded-3xl p-4 flex items-start gap-3">
-              <div className="w-8 h-8 rounded-xl bg-primary/15 flex items-center justify-center shrink-0 mt-0.5">
-                <Sparkles className="w-4 h-4 text-primary" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1">FinTwin Insight</p>
-                <p className="text-xs text-foreground leading-relaxed">
-                  {aiInsight || 'Adjust the levers on the left to see how this decision would really score with your lender.'}
-                </p>
-              </div>
-            </motion.div>
-
-            {/* Stat strip */}
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                {
-                  icon: Wallet, label: t('simulation.netThisMonth'),
-                  val: `${result.netCash >= 0 ? '+' : '−'}${fmt(Math.abs(result.netCash))} JOD`,
-                  delta: <Delta sim={result.netCash} base={baseline.netCash} unit=" JOD" />,
-                  alert: result.netCash < 0,
-                },
-                {
-                  icon: Timer, label: t('simulation.runway'),
-                  val: result.runwayDays === null ? '—' : `${Math.round(result.runwayDays)} days`,
-                  delta: result.runwayDays !== null && baseline.runwayDays !== null
-                    ? <Delta sim={result.runwayDays} base={baseline.runwayDays} unit="d" />
-                    : null,
-                  alert: result.runwayDays !== null && result.runwayDays < 7,
-                },
-                {
-                  icon: CreditCard, label: t('simulation.monthlyExpenses'),
-                  val: `${fmt(result.monthlyExpenses)} JOD`,
-                  delta: <Delta sim={result.monthlyExpenses} base={baseline.monthlyExpenses} higherBetter={false} unit=" JOD" />,
-                  alert: false,
-                },
-              ].map((s, i) => {
-                const Icon = s.icon;
-                return (
-                  <motion.div
-                    key={s.label}
-                    layout
-                    className={`bg-card border rounded-2xl px-4 py-3.5 flex items-start gap-3 ${s.alert ? 'border-red-300 bg-red-50' : ''}`}
-                  >
-                    <div className="w-8 h-8 bg-muted rounded-lg flex items-center justify-center shrink-0 mt-0.5">
-                      <Icon className="w-4 h-4 text-muted-foreground" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[10px] text-muted-foreground mb-0.5">{s.label}</p>
-                      <p className={`font-bold text-sm leading-tight ${s.alert ? 'text-red-600' : ''}`}>{s.val}</p>
-                      <div className="mt-1">{s.delta}</div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-
-            {/* Score cards */}
-            <div className="grid grid-cols-2 gap-4">
-              {/* Credit */}
-              <motion.div layout className="bg-card border rounded-3xl p-5 shadow-sm">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-medium mb-1">{t('simulation.creditReadiness')}</p>
-                    <div className="flex items-center gap-2">
-                      <span className="text-4xl font-bold">{result.creditScore}</span>
-                      <span className="text-muted-foreground text-sm">/100</span>
-                      <Delta sim={result.creditScore} base={baseline.creditScore} unit=" pts" />
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {t('simulation.baselineLabel', { score: baseline.creditScore })}
-                    </p>
-                  </div>
-                  <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center">
-                    <BarChart3 className="w-4 h-4 text-primary" />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                    <motion.div layout animate={{ width: `${result.creditScore}%` }} transition={{ duration: 0.4 }} className="h-full bg-primary rounded-full" />
-                  </div>
-                  <div className="h-1.5 w-full bg-muted/60 rounded-full overflow-hidden">
-                    <div className="h-full bg-muted-foreground/20 rounded-full" style={{ width: `${baseline.creditScore}%` }} />
-                  </div>
-                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>0</span><span className="text-muted-foreground/60">{t('simulation.baselineMarker')}</span><span>100</span>
-                  </div>
-                </div>
-                {!result.creditEligible && result.gateFailures.length > 0 && (
-                  <div className="mt-3 rounded-lg bg-red-50 text-red-600 px-3 py-2 text-[11px] flex items-start gap-1.5">
-                    <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{result.gateFailures[0]}</span>
-                  </div>
-                )}
-                <p className="text-[10px] text-muted-foreground mt-2">
-                  Default risk: {(result.defaultProbability * 100).toFixed(1)}%
-                </p>
-              </motion.div>
-
-              {/* Green */}
-              <motion.div layout className="bg-card border rounded-3xl p-5 shadow-sm">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-medium mb-1">{t('simulation.greenScore')}</p>
-                    <div className="flex items-center gap-2">
-                      <span className="text-4xl font-bold">{result.greenScore}</span>
-                      <span className="text-muted-foreground text-sm">/100</span>
-                      <Delta sim={result.greenScore} base={baseline.greenScore} unit=" pts" />
-                    </div>
-                    <p className={`text-xs font-medium mt-1 flex items-center gap-1 ${gc.text}`}>
-                      <Leaf className="w-3 h-3" />{gc.label}
-                    </p>
-                  </div>
-                  <div className="w-9 h-9 bg-emerald-500/10 rounded-full flex items-center justify-center">
-                    <Leaf className="w-4 h-4 text-emerald-600" />
-                  </div>
-                </div>
-                <div className="relative h-3 rounded-full overflow-hidden flex mb-4">
-                  <div className="h-full bg-red-400/60" style={{ width: '50%' }} />
-                  <div className="h-full bg-amber-400/60" style={{ width: '25%' }} />
-                  <div className="h-full bg-emerald-400/60" style={{ width: '25%' }} />
-                </div>
-                <div className="relative h-0 mb-6">
-                  <motion.div
-                    animate={{ left: `${result.greenScore}%` }}
-                    transition={{ duration: 0.4 }}
-                    className="absolute -top-4 -translate-x-1/2"
-                  >
-                    <div className="w-2.5 h-5 bg-foreground rounded-full shadow" />
-                  </motion.div>
-                </div>
-                {result.interestRate !== baseline.interestRate && (
-                  <div className={`rounded-lg px-3 py-2 text-xs ${result.interestRate < baseline.interestRate ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
-                    {t('simulation.loanRate', { rate: result.interestRate })}
-                    {' '}{t('simulation.vsBaseline', { rate: baseline.interestRate })}
-                  </div>
-                )}
-              </motion.div>
-            </div>
-
-            {/* Projected cash flow */}
-            <motion.div layout className="bg-card border rounded-3xl p-5 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="font-semibold text-sm">{t('simulation.projectedCashFlow')}</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">{t('simulation.projectedCashFlowSub')}</p>
-                </div>
-                <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-primary inline-block" />{t('dashboard.income')}</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-muted-foreground/40 inline-block" />{t('dashboard.expenses')}</span>
-                </div>
-              </div>
-              <MiniChart data={result.projectedCashFlow} baseline={baseline.projectedCashFlow} />
-            </motion.div>
-
-            {/* Loan affordability */}
-            {overrides.newLoanAmount > 0 && (
-              <motion.div layout className="bg-card border rounded-3xl p-5 shadow-sm">
-                <h3 className="font-semibold text-sm mb-1">{t('simulation.loanAffordability')}</h3>
-                <p className="text-xs text-muted-foreground mb-4">{t('simulation.loanAffordabilitySub')}</p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-muted/40 rounded-xl p-3 text-center">
-                    <p className="text-[10px] text-muted-foreground mb-1">{t('simulation.monthlyInstalment')}</p>
-                    <p className="font-bold text-lg">{fmt(result.newLoanMonthlyPayment)}</p>
-                    <p className="text-[10px] text-muted-foreground">JOD/mo</p>
-                  </div>
-                  <div className={`rounded-xl p-3 text-center ${
-                    result.dtiCategory === 'pass' ? 'bg-emerald-50' : result.dtiCategory === 'marginal' ? 'bg-amber-50' : 'bg-red-50'
-                  }`}>
-                    <p className="text-[10px] text-muted-foreground mb-1">Debt-to-income</p>
-                    <p className={`font-bold text-lg ${
-                      result.dtiCategory === 'pass' ? 'text-emerald-600' : result.dtiCategory === 'marginal' ? 'text-amber-600' : 'text-red-500'
-                    }`}>
-                      {result.dtiPct}%
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">of monthly income</p>
-                  </div>
-                </div>
-                <div className={`mt-3 rounded-xl px-3 py-2 text-xs font-medium text-center ${
-                  result.dtiCategory === 'pass'
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : result.dtiCategory === 'marginal'
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-red-100 text-red-700'
-                }`}>
-                  {result.dtiCategory === 'pass'
-                    ? t('simulation.affordable')
-                    : result.dtiCategory === 'marginal'
-                      ? 'Marginal — close to the 40% comfort limit'
-                      : 'Debt-to-income exceeds 40% — a lender would likely flag this'}
-                </div>
-              </motion.div>
             )}
-
-            {/* Green impact */}
-            <motion.div layout className="bg-card border rounded-3xl p-5 shadow-sm">
-              <h3 className="font-semibold text-sm mb-1">{t('simulation.greenImpact')}</h3>
-              <p className="text-xs text-muted-foreground mb-4">{t('simulation.greenImpactSub')}</p>
-              {(overrides.solarPanels || overrides.energyEfficiency) ? (
-                <div className="space-y-2.5">
-                  {overrides.solarPanels && (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5"><Sun className="w-3.5 h-3.5 text-amber-500" />{t('simulation.solarPanels')}</span>
-                      <span className="font-bold text-emerald-600">+8 pts</span>
-                    </div>
-                  )}
-                  {overrides.energyEfficiency && (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5"><Cpu className="w-3.5 h-3.5 text-teal-500" />{t('simulation.energyEfficiency')}</span>
-                      <span className="font-bold text-emerald-600">+5 pts</span>
-                    </div>
-                  )}
-                  <div className="border-t pt-2.5 flex items-center justify-between text-sm font-semibold">
-                    <span>{t('simulation.greenScore')}</span>
-                    <span className="text-emerald-600">{t('simulation.greenPoints', { pts: (overrides.solarPanels ? 8 : 0) + (overrides.energyEfficiency ? 5 : 0) })}</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-4 text-muted-foreground">
-                  <Leaf className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  <p className="text-xs">{t('simulation.noGreenActive')}</p>
-                  <p className="text-[10px] mt-1">{t('simulation.selectGreenHint')}</p>
-                </div>
-              )}
-            </motion.div>
+            {applyButton(applyRef)}
           </div>
         </div>
-      </div>
 
-      <CommitmentsSheet open={commitmentsOpen} onOpenChange={setCommitmentsOpen} />
-      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
+        {body}
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t pt-6">
+          <p className="text-sm text-muted-foreground">{t('simPage.applyHint')}</p>
+          {applyButton()}
+        </div>
+      </main>
+      <Footer />
+
+      <UpgradeDialog open={upgradeOpen} onOpenChange={onUpgradeOpenChange} onUpgraded={onUpgraded} />
+      <GuidedTour open={tourOpen} steps={tourSteps} onClose={closeTour} />
     </div>
   );
 }

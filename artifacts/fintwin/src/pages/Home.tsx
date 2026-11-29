@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, BarChart3, Leaf, Landmark, LayoutDashboard } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { useOnboarding } from "@/context/OnboardingContext";
+import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "react-i18next";
 import heroDataImage from "@assets/Pasted--svg-viewBox-0-0-1200-720-fill-none-xmlns-http-www-w3-o_1784229700790.svg";
 
@@ -21,7 +21,8 @@ const stagger = {
 
 export default function Home() {
   const { t } = useTranslation();
-  const { isAuthenticated } = useOnboarding();
+  const { user } = useAuth();
+  const isAuthenticated = !!user;
 
   useEffect(() => {
     const fromNav = sessionStorage.getItem("scrollToHowItWorks");
@@ -47,7 +48,7 @@ export default function Home() {
     <div className="min-h-screen flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-grow">
+      <main id="main" className="flex-grow">
         {/* Hero */}
         <section className="relative pt-24 pb-32 overflow-hidden bg-background">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background pointer-events-none" />
@@ -72,16 +73,16 @@ export default function Home() {
                 </motion.p>
                 <motion.div variants={fadeIn}>
                   <Button size="lg" className="h-14 px-8 text-lg rounded-full gap-2" asChild>
-                    <Link href={isAuthenticated ? "/dashboard" : "/get-started"}>
+                    <Link href={isAuthenticated ? "/dashboard" : "/signup"}>
                       {isAuthenticated ? (
                         <>
                           <LayoutDashboard className="h-5 w-5" />
-                          {t("nav.goToDashboard")}
+                          {t("home.goToDashboard")}
                         </>
                       ) : (
                         <>
                           {t("home.getStarted")}{" "}
-                          <ArrowRight className="ms-2 h-5 w-5 rtl:rotate-180" />
+                          <ArrowRight className="ms-2 h-5 w-5 rtl-flip" aria-hidden />
                         </>
                       )}
                     </Link>
@@ -98,7 +99,7 @@ export default function Home() {
                 <div className="absolute -inset-4 bg-primary/5 rounded-[2.5rem] blur-2xl z-0" />
                 <img
                   src={heroDataImage}
-                  alt="FinTwin dashboard preview"
+                  alt={t("home.heroAlt")}
                   className="relative z-10 rounded-[2rem] shadow-2xl border border-white/20 w-full object-cover"
                 />
               </motion.div>
@@ -117,17 +118,17 @@ export default function Home() {
               <div className="p-7 rounded-2xl bg-card/5 border border-white/10">
                 <BarChart3 className="h-8 w-8 text-primary mb-4" />
                 <h3 className="text-lg font-semibold mb-2">{t('home.feature1Title')}</h3>
-                <p className="text-muted/70 text-sm">{t('home.feature1Desc')}</p>
+                <p className="text-background/75 text-sm">{t('home.feature1Desc')}</p>
               </div>
               <div className="p-7 rounded-2xl bg-card/5 border border-white/10">
                 <Landmark className="h-8 w-8 text-primary mb-4" />
                 <h3 className="text-lg font-semibold mb-2">{t('home.feature2Title')}</h3>
-                <p className="text-muted/70 text-sm">{t('home.feature2Desc')}</p>
+                <p className="text-background/75 text-sm">{t('home.feature2Desc')}</p>
               </div>
               <div className="p-7 rounded-2xl bg-card/5 border border-white/10">
                 <Leaf className="h-8 w-8 text-primary mb-4" />
                 <h3 className="text-lg font-semibold mb-2">{t('home.feature3Title')}</h3>
-                <p className="text-muted/70 text-sm">{t('home.feature3Desc')}</p>
+                <p className="text-background/75 text-sm">{t('home.feature3Desc')}</p>
               </div>
             </div>
           </div>
@@ -176,8 +177,8 @@ export default function Home() {
               className="h-14 px-10 text-lg rounded-full text-foreground gap-2"
               asChild
             >
-              <Link href={isAuthenticated ? "/dashboard" : "/get-started"}>
-                {isAuthenticated ? t("nav.goToDashboard") : t("home.ctaButton")}
+              <Link href={isAuthenticated ? "/dashboard" : "/signup"}>
+                {isAuthenticated ? t("home.goToDashboard") : t("home.ctaButton")}
               </Link>
             </Button>
           </div>

@@ -1,0 +1,92 @@
+{
+  "dash": {
+    "pageTitle": "Dashboard",
+    "yourBusiness": "Your business",
+    "status": {
+      "verified": "Verified by registry",
+      "registered": "Registered",
+      "unregistered": "Not registered"
+    },
+    "actions": {
+      "export": "Export report",
+      "exportAria": "Download your report as a PDF in the current language",
+      "edit": "Edit financial profile",
+      "simulate": "Run a simulation",
+      "loans": "Check loan eligibility"
+    },
+    "empty": {
+      "title": "Your dashboard is almost ready",
+      "body": "Finish and confirm your financial profile to see your scores and monthly numbers here.",
+      "cta": "Continue setup"
+    },
+    "outOf100": "/ 100",
+    "categoryLabel": "Business category",
+    "credit": {
+      "parts": "What makes up this score",
+      "partScore": "{{score}}/100",
+      "weight": "weight {{pct}}%"
+    },
+    "green": {
+      "parts": "Where your points come from",
+      "points": "+{{n}}"
+    },
+    "leftover": {
+      "fromSales": "From {{sales}} of monthly sales",
+      "negative": "You spend more than you earn each month"
+    },
+    "runway": {
+      "months": "{{n}} months",
+      "lessThanOne": "Less than 1 month",
+      "cash": "Money available now: {{cash}}"
+    },
+    "costs": {
+      "title": "Monthly costs",
+      "total": "Total each month"
+    },
+    "chart": {
+      "title": "Cash flow — next 4 months",
+      "sub": "From your saved monthly numbers. No growth is assumed.",
+      "income": "Sales",
+      "expense": "Costs",
+      "aria": "Bar chart of expected monthly sales and costs for the next 4 months"
+    },
+    "txns": {
+      "title": "Recent transactions",
+      "sub": "Latest activity from your connected data",
+      "viewAll": "View all",
+      "emptyTitle": "No transactions yet",
+      "emptyBody": "Connect open banking, JoFotara or a POS terminal, or upload documents, to see your transactions here.",
+      "connect": "Connect data"
+    },
+    "loans": {
+      "title": "Existing loans",
+      "sub": "Loans we found in your connected data or that you entered",
+      "monthly": "Monthly installment",
+      "remaining": "Remaining",
+      "ends": "Ends {{date}}"
+    },
+    "insights": {
+      "title": "Smart insights",
+      "sub": "Each one uses only your saved data and shows its rule.",
+      "empty": "No insights right now. Check back after you update your numbers.",
+      "severity": {
+        "warning": "Needs attention",
+        "info": "Tip",
+        "positive": "Good news"
+      }
+    },
+    "coverage": {
+      "title": "Data coverage",
+      "sub": "{{n}} of {{total}} data sources connected",
+      "openBanking": "Open banking",
+      "jofotara": "JoFotara",
+      "pos": "POS terminal",
+      "documents": "Documents",
+      "docsCount": "{{n}} uploaded",
+      "bankMonths": "{{n}} months of transactions",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "connectMore": "Connect more data"
+    }
+  }
+}

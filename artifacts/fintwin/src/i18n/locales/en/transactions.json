@@ -1,0 +1,24 @@
+{
+  "txn": {
+    "title": "Transactions",
+    "sub": "From your connected data sources",
+    "back": "Back to dashboard",
+    "filtersAria": "Filter transactions by source",
+    "filter": {
+      "all": "All",
+      "bank_demo": "Bank (Demo)",
+      "jofotara_demo": "JoFotara (Demo)",
+      "pos_demo": "POS (Demo)",
+      "document": "Documents"
+    },
+    "showing": "Showing {{shown}} of {{total}}",
+    "emptyTitle": "No transactions",
+    "emptyAll": "Connect a data source or upload documents to see your transactions here.",
+    "emptyFilter": "There are no transactions from this source.",
+    "connect": "Connect data",
+    "moneyIn": "Money in",
+    "moneyOut": "Money out",
+    "noDescription": "Transaction",
+    "demoNote": "Bank, JoFotara and POS data in FinTwin are simulated for this demo."
+  }
+}

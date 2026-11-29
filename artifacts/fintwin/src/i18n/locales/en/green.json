@@ -1,0 +1,87 @@
+{
+  "green": {
+    "assessmentTitle": "Green self-assessment",
+    "assessmentSubtitle": "Tell us about your energy, water, transport and certifications. Solar panels and energy-efficient equipment raise your Green score.",
+    "progress": "Assessment progress",
+    "step": {
+      "energy": "Energy",
+      "water": "Water",
+      "transport": "Transport",
+      "certifications": "Certifications"
+    },
+    "q": {
+      "solar": "We have solar panels",
+      "solarSub": "Adds 8 points to your Green score",
+      "equipment": "Energy-efficient equipment you use (any adds 5 points)",
+      "electricity": "Monthly electricity use",
+      "electricityHelp": "From your electricity bill, if you know it.",
+      "renewable": "Share of electricity from renewables",
+      "energyMonitoring": "We track our electricity use every month",
+      "waterSource": "Main water source",
+      "waterUse": "Monthly water use",
+      "recycling": "We recycle or reuse water",
+      "waterMonitoring": "We track our water use",
+      "commute": "How most staff get to work",
+      "delivery": "Delivery methods",
+      "ev": "We have EV charging",
+      "routes": "We plan delivery routes to save fuel",
+      "iso14001": "ISO 14001 certified",
+      "green_building": "Green building certification",
+      "local_green_awards": "Local green awards",
+      "environmental_audits": "Regular environmental audits",
+      "sustainability_report": "We publish a sustainability report"
+    },
+    "equipment": {
+      "led": "LED lighting",
+      "hvac": "Efficient AC / heating",
+      "thermostat": "Smart thermostat",
+      "appliances": "Energy-efficient appliances",
+      "motors": "Variable-speed motors"
+    },
+    "delivery": {
+      "ev": "Electric vehicles",
+      "bike": "Bike / cargo bike",
+      "hybrid": "Hybrid van",
+      "fuel": "Petrol / diesel",
+      "courier": "Third-party courier"
+    },
+    "water": {
+      "municipal": "Municipal network",
+      "well": "Private well",
+      "tanker": "Water tanker",
+      "rainwater": "Rainwater harvesting"
+    },
+    "commute": {
+      "personal_car": "Personal car",
+      "public_transport": "Public transport",
+      "carpool": "Car sharing",
+      "walk_bike": "Walk or bike",
+      "remote": "Work from home"
+    },
+    "scoreNote": "Only solar panels (+8) and energy-efficient equipment (+5) change the Green score today; your other answers are saved with your profile.",
+    "submit": "Save and see my Green score",
+    "saved": "Green assessment saved",
+    "edit": "Edit assessment",
+    "start": "Take the green assessment",
+    "meets": "You meet the green loan requirement of {{threshold}} points.",
+    "below": "Green loans need {{threshold}} points — {{gap}} more to go.",
+    "optionsTitle": "Options that would raise your Green score",
+    "option": {
+      "solar": "You could add solar panels (+{{points}} points)",
+      "efficiency": "You could use energy-efficient equipment (+{{points}} points)",
+      "sources": "You could connect another data source (+{{points}} points each)",
+      "receipts": "You could digitize your receipts (+{{points}} points)"
+    },
+    "optionRule": "Rule: this adds {{points}} points to the Green score.",
+    "noOptions": "You already get every point FinTwin can add.",
+    "go": "Go",
+    "sectorNote": "Businesses in these sectors get 5 points: {{sectors}}.",
+    "sector": {
+      "Food & Hospitality": "Food & Hospitality",
+      "Agriculture": "Agriculture",
+      "Small Manufacturing": "Small Manufacturing"
+    },
+    "checkLoans": "Check loan eligibility",
+    "trySim": "Try an equipment scenario"
+  }
+}

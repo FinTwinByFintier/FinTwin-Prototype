@@ -2,174 +2,713 @@ openapi: 3.1.0
 info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
-  description: API specification
+  version: 1.0.0
+  description: |
+    FinTwin API. Every route except health, config and the auth entry points
+    requires a session cookie and only reads or writes the session user's rows.
+    The user id always comes from the session, never from the request.
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
-  - name: Storage
-    description: Object storage upload and serving endpoints.
+  - name: auth
+  - name: profile
+  - name: data
+  - name: scores
+  - name: simulation
+  - name: loans
+  - name: consents
+  - name: account
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
-      summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/HealthStatus"
-  /storage/uploads/request-url:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+  /config:
+    get:
+      operationId: getConfig
+      tags: [health]
+      summary: Public product configuration (premium price, demo mode)
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+
+  # ── Auth ───────────────────────────────────────────────
+  /auth/register:
     post:
-      tags: [Storage]
-      operationId: requestUploadUrl
-      summary: Request a presigned URL for file upload
-      description: |
-        Returns a presigned GCS URL for direct upload. The client sends JSON
-        metadata here, then uploads the file directly to the returned URL.
+      operationId: register
+      tags: [auth]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/UploadUrlRequest'
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
       responses:
-        '200':
-          description: Presigned upload URL generated.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UploadUrlResponse'
-        '400':
-          description: Missing or invalid required fields.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-        '500':
-          description: Failed to generate upload URL.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-  /storage/public-objects/{filePath}:
+        "201": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "401": { $ref: "#/components/responses/Error" }
+  /auth/sanad-demo:
+    post:
+      operationId: sanadDemoLogin
+      tags: [auth]
+      summary: Simulated Sanad sign-in — signs into the demo account
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      responses:
+        "204": { description: Logged out }
+  /auth/me:
     get:
-      tags: [Storage]
-      operationId: getPublicObject
-      summary: Serve a public asset from PUBLIC_OBJECT_SEARCH_PATHS
-      description: |
-        Unconditionally public — no authentication or ACL checks.
-        Searches PUBLIC_OBJECT_SEARCH_PATHS for the given file path.
+      operationId: getMe
+      tags: [auth]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "401": { $ref: "#/components/responses/Error" }
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  # ── Profile & onboarding ───────────────────────────────
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+    put:
+      operationId: updateProfile
+      tags: [profile]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+  /registry/lookup:
+    post:
+      operationId: registryLookup
+      tags: [profile]
+      summary: Demo commercial-registry lookup (requires the registry consent)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistryLookupRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /classification:
+    post:
+      operationId: classify
+      tags: [profile]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClassificationRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /estimate:
+    post:
+      operationId: estimate
+      tags: [profile]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EstimateRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+
+  # ── Data sources ───────────────────────────────────────
+  /connections:
+    get:
+      operationId: listConnections
+      tags: [data]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /connections/{id}:
+    delete:
+      operationId: deleteConnection
+      tags: [data]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Disconnected }
+  /open-banking/banks:
+    get:
+      operationId: listBanks
+      tags: [data]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /open-banking/banks/{bankId}/accounts:
+    get:
+      operationId: listBankAccounts
+      tags: [data]
       parameters:
-        - name: filePath
+        - name: bankId
           in: path
           required: true
-          schema:
-            type: string
-          description: Relative file path within the public search paths.
+          schema: { type: string }
       responses:
-        '200':
-          description: Object content streamed with correct Content-Type.
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: binary
-        '404':
-          description: File not found.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-        '500':
-          description: Failed to serve public object.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-  /storage/objects/{objectPath}:
+        "200": { $ref: "#/components/responses/Json" }
+  /open-banking/accounts/select:
+    post:
+      operationId: selectBankAccounts
+      tags: [data]
+      summary: Connect the selected accounts and import 6 months of their transactions and loans
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SelectAccountsRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "403": { $ref: "#/components/responses/Error" }
+  /connections/jofotara:
+    post:
+      operationId: connectJofotara
+      tags: [data]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "403": { $ref: "#/components/responses/Error" }
+  /connections/pos:
+    post:
+      operationId: connectPos
+      tags: [data]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectPosRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "403": { $ref: "#/components/responses/Error" }
+  /transactions:
     get:
-      tags: [Storage]
-      operationId: getStorageObject
-      summary: Serve an object entity from PRIVATE_OBJECT_DIR
-      description: |
-        Serves object entities uploaded via presigned URLs. These can optionally
-        be protected with authentication or ACL checks based on the use case.
+      operationId: listTransactions
+      tags: [data]
       parameters:
-        - name: objectPath
+        - name: source
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /existing-loans:
+    get:
+      operationId: listExistingLoans
+      tags: [data]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+    post:
+      operationId: createExistingLoan
+      tags: [data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExistingLoanCreate" }
+      responses:
+        "201": { $ref: "#/components/responses/Json" }
+  /existing-loans/{id}:
+    delete:
+      operationId: deleteExistingLoan
+      tags: [data]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Deleted }
+  /documents:
+    get:
+      operationId: listDocuments
+      tags: [data]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+    post:
+      operationId: uploadDocument
+      tags: [data]
+      summary: Upload a PDF/JPG/PNG up to 5 MB (multipart field "file")
+      responses:
+        "201": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+  /documents/{id}:
+    delete:
+      operationId: deleteDocument
+      tags: [data]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Removed }
+  /documents/{id}/file:
+    get:
+      operationId: getDocumentFile
+      tags: [data]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: The file
+          content:
+            "*/*":
+              schema: { type: string, format: binary }
+  /documents/{id}/extract:
+    post:
+      operationId: extractDocument
+      tags: [data]
+      summary: Demo extraction — returns { documentType, fields:[{key,label,value,confidence}] }
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExtractRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /documents/{id}/apply:
+    post:
+      operationId: applyDocument
+      tags: [data]
+      summary: Apply confirmed extracted values to the profile (source "document")
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplyDocumentRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+
+  # ── Scores, insights, report ───────────────────────────
+  /scores:
+    get:
+      operationId: getScores
+      tags: [scores]
+      summary: Credit readiness and green scores with component breakdowns, plus monthly numbers
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /insights:
+    get:
+      operationId: getInsights
+      tags: [scores]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /report.pdf:
+    get:
+      operationId: getReportPdf
+      tags: [scores]
+      parameters:
+        - name: lang
+          in: query
+          schema: { type: string, enum: [en, ar] }
+      responses:
+        "200":
+          description: PDF report
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /green-assessment:
+    get:
+      operationId: getGreenAssessment
+      tags: [scores]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+    put:
+      operationId: saveGreenAssessment
+      tags: [scores]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GreenAssessmentRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+
+  # ── Simulation ─────────────────────────────────────────
+  /simulate:
+    post:
+      operationId: simulate
+      tags: [simulation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SimulateRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "402": { $ref: "#/components/responses/Error" }
+  /simulations:
+    get:
+      operationId: listSimulations
+      tags: [simulation]
+      summary: The last 5 saved simulation runs
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+
+  # ── Loans ──────────────────────────────────────────────
+  /loan-products:
+    get:
+      operationId: listLoanProducts
+      tags: [loans]
+      summary: Both products with the user's current eligibility
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /loan-eligibility:
+    post:
+      operationId: checkEligibility
+      tags: [loans]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EligibilityRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /loan-applications:
+    get:
+      operationId: listLoanApplications
+      tags: [loans]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+    post:
+      operationId: createLoanApplication
+      tags: [loans]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoanApplicationCreate" }
+      responses:
+        "201": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  # ── Consents ───────────────────────────────────────────
+  /consents:
+    get:
+      operationId: listConsents
+      tags: [consents]
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+    post:
+      operationId: grantConsent
+      tags: [consents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsentGrant" }
+      responses:
+        "201": { $ref: "#/components/responses/Json" }
+  /consents/{type}/revoke:
+    post:
+      operationId: revokeConsent
+      tags: [consents]
+      parameters:
+        - name: type
           in: path
           required: true
-          schema:
-            type: string
-          description: Object path within the private object dir (e.g. `uploads/some-uuid`).
+          schema: { type: string }
       responses:
-        '200':
-          description: Object content streamed with correct Content-Type.
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: binary
-        '404':
-          description: Object not found.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-        '500':
-          description: Failed to serve object.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+        "200": { $ref: "#/components/responses/Json" }
+
+  # ── Account ────────────────────────────────────────────
+  /account:
+    put:
+      operationId: updateAccount
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAccount
+      tags: [account]
+      responses:
+        "204": { description: Account and all data deleted }
+  /account/upgrade:
+    post:
+      operationId: upgradePlan
+      tags: [account]
+      summary: Demo checkout — accepts only the 4242 test card and stores nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpgradeRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+  /demo/reset:
+    post:
+      operationId: resetDemo
+      tags: [account]
+      summary: Restore the demo account's seed data (demo account only)
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "403": { $ref: "#/components/responses/Error" }
+
 components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+  responses:
+    Json:
+      description: OK
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: true }
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   schemas:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
-    UploadUrlRequest:
-      type: object
-      required: [name, size, contentType]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          description: Original file name.
-        size:
-          type: integer
-          minimum: 1
-          description: File size in bytes.
-        contentType:
-          type: string
-          minLength: 1
-          description: MIME type of the file (e.g. `image/jpeg`).
-    UploadUrlResponse:
-      type: object
-      required: [uploadURL, objectPath]
-      properties:
-        uploadURL:
-          type: string
-          format: uri
-          description: Presigned GCS URL for PUT upload.
-        objectPath:
-          type: string
-          description: Normalized object path (e.g. `/objects/uploads/uuid`). Store this in your database.
-        metadata:
-          $ref: '#/components/schemas/UploadUrlRequest'
+        status: { type: string }
+      required: [status]
     ErrorEnvelope:
       type: object
       required: [error]
       properties:
-        error:
-          type: string
+        error: { type: string, description: Stable error code }
+        message: { type: string }
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 200 }
+        password: { type: string, minLength: 8, maxLength: 200 }
+        name: { type: string, maxLength: 120 }
+        language: { type: string, enum: [en, ar] }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 200 }
+        password: { type: string, maxLength: 200 }
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 200 }
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 10, maxLength: 200 }
+        password: { type: string, minLength: 8, maxLength: 200 }
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        isRegistered: { type: [boolean, "null"] }
+        registrationNumber: { type: [string, "null"], maxLength: 20, pattern: "^[0-9]*$" }
+        professionalLicence: { type: [boolean, "null"] }
+        businessName: { type: [string, "null"], maxLength: 200 }
+        businessType: { type: [string, "null"], maxLength: 60 }
+        sector: { type: [string, "null"], maxLength: 60 }
+        capitalJod: { type: [number, "null"], minimum: 0 }
+        registrationDate: { type: [string, "null"], maxLength: 10 }
+        employees: { type: [integer, "null"], minimum: 0, maximum: 100000 }
+        annualRevenue: { type: [number, "null"], minimum: 0 }
+        yearsInOperation: { type: [number, "null"], minimum: 0, maximum: 200 }
+        inputMethod: { type: [string, "null"], enum: [know, estimate, null] }
+        estimateAnswers:
+          type: [object, "null"]
+          properties:
+            ordersPerWeek: { type: [number, "null"], minimum: 0 }
+            avgPrice: { type: [number, "null"], minimum: 0 }
+            costPerOrder: { type: [number, "null"], minimum: 0 }
+        monthlyRevenue: { type: [number, "null"], minimum: 0 }
+        revenuePattern: { type: [string, "null"], enum: [steady, seasonal, irregular, null] }
+        lowMonthRevenue: { type: [number, "null"], minimum: 0 }
+        materialsRate: { type: [number, "null"], minimum: 0, maximum: 1 }
+        rent: { type: [number, "null"], minimum: 0 }
+        utilities: { type: [number, "null"], minimum: 0 }
+        otherFixed: { type: [number, "null"], minimum: 0 }
+        avgSalary: { type: [number, "null"], minimum: 0 }
+        cashAvailable: { type: [number, "null"], minimum: 0 }
+        loanPayments: { type: [number, "null"], minimum: 0 }
+        otherIncome: { type: [number, "null"], minimum: 0 }
+        collateralAvailable: { type: [boolean, "null"] }
+        collateralType: { type: [string, "null"], maxLength: 120 }
+        hasSolar: { type: [boolean, "null"] }
+        energyEfficiency: { type: [boolean, "null"] }
+        onboardingStep: { type: integer, minimum: 1, maximum: 20 }
+        status: { type: string, enum: [draft, confirmed] }
+        estimatedFields:
+          type: array
+          description: Field names in this update whose values came from the estimate flow
+          items: { type: string }
+    RegistryLookupRequest:
+      type: object
+      required: [registrationNumber]
+      properties:
+        registrationNumber: { type: string, minLength: 1, maxLength: 20, pattern: "^[0-9]+$" }
+    ClassificationRequest:
+      type: object
+      required: [employees, annualRevenue]
+      properties:
+        employees: { type: integer, minimum: 0 }
+        annualRevenue: { type: number, minimum: 0 }
+    EstimateRequest:
+      type: object
+      required: [ordersPerWeek, avgPrice, costPerOrder]
+      properties:
+        ordersPerWeek: { type: number, minimum: 0 }
+        avgPrice: { type: number, minimum: 0 }
+        costPerOrder: { type: number, minimum: 0 }
+    SelectAccountsRequest:
+      type: object
+      required: [bankId, accountIds]
+      properties:
+        bankId: { type: string, maxLength: 40 }
+        accountIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string, maxLength: 80 }
+    ConnectPosRequest:
+      type: object
+      properties:
+        provider: { type: string, maxLength: 60 }
+    ExistingLoanCreate:
+      type: object
+      required: [lender, monthlyPayment]
+      properties:
+        lender: { type: string, minLength: 1, maxLength: 120 }
+        monthlyPayment: { type: number, minimum: 0 }
+        remainingAmount: { type: [number, "null"], minimum: 0 }
+        endDate: { type: [string, "null"], maxLength: 10 }
+    ExtractRequest:
+      type: object
+      properties:
+        documentType: { type: string, enum: [bank_statement, receipt, registration_certificate, financial_statement] }
+    ApplyDocumentRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [key, value]
+            properties:
+              key: { type: string, maxLength: 60 }
+              value: { type: [string, number] }
+    GreenAssessmentRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers: { type: object, additionalProperties: true }
+    SimulateRequest:
+      type: object
+      required: [scenario]
+      properties:
+        scenario: { type: string, enum: [hire, revenue_drop, rent_increase, late_payments, new_loan, equipment, seasonal] }
+        save: { type: boolean }
+        inputs:
+          type: object
+          properties:
+            hireCount: { type: number, minimum: 0 }
+            hireSalary: { type: number, minimum: 0 }
+            dropPct: { type: number, minimum: 0, maximum: 100 }
+            durationMonths: { type: number, minimum: 1, maximum: 4 }
+            rentIncreasePct: { type: number, minimum: 0, maximum: 200 }
+            latePct: { type: number, minimum: 0, maximum: 100 }
+            lateDays: { type: number }
+            loanAmount: { type: number, minimum: 0 }
+            loanTermMonths: { type: number, minimum: 1, maximum: 360 }
+            loanRatePct: { type: number, minimum: 0, maximum: 100 }
+            equipmentCost: { type: number, minimum: 0 }
+            equipmentType: { type: string, enum: [general, solar, efficiency] }
+    EligibilityRequest:
+      type: object
+      required: [productId]
+      properties:
+        productId: { type: string, enum: [jkb-green, cab-msme] }
+        amount: { type: [number, "null"], minimum: 0 }
+        termMonths: { type: [integer, "null"], minimum: 0 }
+        purpose: { type: [string, "null"], maxLength: 40 }
+        formCompletion: { type: number, minimum: 0, maximum: 100 }
+    LoanApplicationCreate:
+      type: object
+      required: [productId, amount, termMonths, purpose]
+      properties:
+        productId: { type: string, enum: [jkb-green, cab-msme] }
+        amount: { type: number, minimum: 1 }
+        termMonths: { type: integer, minimum: 1 }
+        graceMonths: { type: integer, minimum: 0 }
+        purpose: { type: string, maxLength: 40 }
+        form:
+          type: object
+          additionalProperties: { type: string, maxLength: 2000 }
+    ConsentGrant:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [terms, privacy, data_processing, registry, open_banking, jofotara, pos, documents] }
+    AccountUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 120 }
+        email: { type: string, maxLength: 200 }
+        language: { type: string, enum: [en, ar] }
+        tourCompleted: { type: boolean }
+        currentPassword: { type: string, maxLength: 200 }
+        newPassword: { type: string, minLength: 8, maxLength: 200 }
+    UpgradeRequest:
+      type: object
+      required: [cardNumber]
+      properties:
+        cardNumber: { type: string, maxLength: 30 }

@@ -1,0 +1,124 @@
+{
+  "ui": {
+    "demo": "Demo",
+    "why": "Why?",
+    "whyInputs": "Inputs used",
+    "whyRule": "The rule",
+    "locked": "Locked",
+    "whyLocked": "Why is this locked?",
+    "howToUnlock": "How to unlock it",
+    "loading": "Loading…",
+    "errorGeneric": "Something went wrong. Please try again.",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "Saved",
+    "continue": "Continue",
+    "back": "Back",
+    "edit": "Edit",
+    "close": "Close",
+    "remove": "Remove",
+    "confirm": "Confirm",
+    "optional": "Optional",
+    "notSet": "Not set",
+    "unit": {
+      "months": "months",
+      "years": "years",
+      "perMonth": "/ month"
+    },
+    "source": {
+      "entered": "Entered",
+      "estimated": "Estimated",
+      "registry_demo": "Registry (Demo)",
+      "bank_demo": "Bank (Demo)",
+      "jofotara_demo": "JoFotara (Demo)",
+      "pos_demo": "POS (Demo)",
+      "document": "From document",
+      "missing": "Missing"
+    },
+    "input": {
+      "letters": "Use numbers only.",
+      "negative": "Negative amounts are not allowed.",
+      "exponent": "Enter the full number (no “e”).",
+      "decimals": "Use up to {{max}} decimals.",
+      "integer": "Use whole numbers only.",
+      "format": "Enter a valid number."
+    },
+    "term": {
+      "credit": {
+        "label": "Credit readiness score",
+        "help": "How ready your business looks for a loan, from 0 to 100, based on your records, cash flow, age and connected data."
+      },
+      "green": {
+        "label": "Green score",
+        "help": "How environmentally friendly your business is, from 0 to 100. Green loans need a minimum green score."
+      },
+      "leftover": {
+        "label": "Left over each month",
+        "help": "What remains from your monthly sales after materials, fixed costs, salaries and loan installments."
+      },
+      "runway": {
+        "label": "Months your cash lasts",
+        "help": "If you spend more than you earn, how many months your money available now would cover the gap."
+      }
+    },
+    "cashCovers": "Your cash covers your costs",
+    "toast": {
+      "saved": "Changes saved",
+      "error": "Could not save. Please try again."
+    },
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "homeAria": "FinTwin home",
+    "mainAria": "Main navigation",
+    "link": {
+      "home": "Home",
+      "dashboard": "Dashboard",
+      "simulation": "Simulation",
+      "loans": "Loans"
+    },
+    "howItWorks": "How it works",
+    "login": "Log in",
+    "getStarted": "Get started",
+    "profile": "Profile",
+    "editFinancial": "Edit financial profile",
+    "resetDemo": "Reset demo data",
+    "logout": "Log out",
+    "lightMode": "Switch to light theme",
+    "darkMode": "Switch to dark theme",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "resetConfirmTitle": "Reset the demo data?",
+    "resetConfirmBody": "This restores the demo business to its original sample state. Your changes in the demo account will be lost.",
+    "resetDone": "Demo data restored"
+  },
+  "footer": {
+    "legalTitle": "Legal",
+    "terms": "Terms & Conditions",
+    "futureVision": "Future vision (Demo)"
+  },
+  "lang": {
+    "switchAriaLabel": "Switch language"
+  },
+  "demoText": {
+    "customerPayment": "Customer payment",
+    "supplierPayment": "Supplier payment",
+    "shopRent": "Shop rent",
+    "utilities": "Electricity & water",
+    "loanInstallment": "Loan installment",
+    "transferToSavings": "Transfer to savings",
+    "withdrawal": "Withdrawal",
+    "posSettlement": "POS card sales settlement",
+    "receipt": "Receipt",
+    "landlord": "Landlord",
+    "utilityCompany": "Utility company",
+    "bankLoan": "Bank loan",
+    "ownAccount": "Own account",
+    "posTerminal": "POS terminal",
+    "demoBankLoan": "Demo bank loan",
+    "customerN": "Customer {{n}}",
+    "supplierN": "Supplier {{n}}",
+    "eInvoice": "E-invoice {{ref}}"
+  }
+}

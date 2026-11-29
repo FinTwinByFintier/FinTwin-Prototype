@@ -1,218 +1,110 @@
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { Link } from "wouter";
-import { useTranslation } from "react-i18next";
-import {
-  fetchTransactions,
-  type TransactionFilter,
-  type TransactionsListResponse,
-  type TwinTransaction,
-} from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import {
-  ArrowLeft,
-  TrendingUp,
-  TrendingDown,
-  Landmark,
-  ReceiptText,
-  CreditCard,
-  Zap,
-  FileText,
-  Loader2,
-} from "lucide-react";
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link } from 'wouter';
+import { useTranslation } from 'react-i18next';
+import { ArrowLeft, CreditCard, FileText, Landmark, Layers, ReceiptText } from 'lucide-react';
+import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
+import { Button } from '@/components/ui/button';
+import { DemoBadge } from '@/components/common/DemoBadge';
+import { EmptyState, ErrorState, LoadingState } from '@/components/common/QueryState';
+import { TransactionRow } from '@/components/dashboard/TransactionRow';
+import { api, qk } from '@/lib/api';
+import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
-const FILTERS: { key: TransactionFilter; labelKey: string; icon: typeof Landmark }[] = [
-  { key: "all", labelKey: "transactions.filterAll", icon: FileText },
-  { key: "open_banking", labelKey: "transactions.filterBank", icon: Landmark },
-  { key: "jofotara", labelKey: "transactions.filterJoFotara", icon: ReceiptText },
-  { key: "pos", labelKey: "transactions.filterPos", icon: CreditCard },
-  { key: "digitized", labelKey: "transactions.filterDigitized", icon: FileText },
-  { key: "cliq", labelKey: "transactions.filterCliq", icon: Zap },
-];
+const FILTERS = [
+  { key: 'all', icon: Layers },
+  { key: 'bank_demo', icon: Landmark },
+  { key: 'jofotara_demo', icon: ReceiptText },
+  { key: 'pos_demo', icon: CreditCard },
+  { key: 'document', icon: FileText },
+] as const;
+type FilterKey = (typeof FILTERS)[number]['key'];
 
-function sourceIcon(source: string) {
-  if (source === "jofotara") return ReceiptText;
-  if (source === "pos") return CreditCard;
-  if (source === "digitized") return FileText;
-  if (source === "cliq") return Zap;
-  return Landmark;
-}
-
-function formatShortDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function sourceBadge(source: string, t: (k: string) => string): string {
-  if (source === "jofotara") return t("dashboard.sourceJoFotara");
-  if (source === "pos") return t("dashboard.sourcePos");
-  if (source === "digitized") return t("transactions.filterDigitized");
-  return t("dashboard.sourceBank");
-}
+const LIMIT = 500;
 
 export default function Transactions() {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<TransactionFilter>("all");
-  const [data, setData] = useState<TransactionsListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const q = useQuery({
+    queryKey: [...qk.transactions(filter), LIMIT],
+    queryFn: () => api.transactions(filter, LIMIT),
+    placeholderData: keepPreviousData,
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError("");
-    fetchTransactions(filter)
-      .then((res) => {
-        if (!cancelled) setData(res);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err?.message || "Failed to load transactions");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [filter]);
-
-  const rows: TwinTransaction[] = data?.transactions ?? [];
-  const counts = data?.counts;
+  const counts = q.data?.counts ?? {};
+  const rows = q.data?.transactions ?? [];
+  const total = counts[filter] ?? (filter === 'all' ? rows.length : 0);
+  const showingStale = q.isPlaceholderData;
 
   return (
     <div className="min-h-screen flex flex-col font-sans bg-background">
-      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container mx-auto px-4 h-16 flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" asChild>
-            <Link href="/dashboard">
-              <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {t("transactions.back")}
-            </Link>
-          </Button>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold truncate">{t("transactions.title")}</h1>
-            <p className="text-xs text-muted-foreground">
-              {data ? t("transactions.countLabel", { count: data.count }) : t("transactions.loading")}
-            </p>
-          </div>
+      <Navbar />
+      <main id="main" className="flex-grow container mx-auto px-4 py-6 max-w-3xl">
+        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground -ms-2 mb-3" asChild>
+          <Link href="/dashboard"><ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden />{t('txn.back')}</Link>
+        </Button>
+        <div className="mb-5">
+          <h1 className="text-2xl font-bold">{t('txn.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('txn.sub')}</p>
         </div>
-      </header>
 
-      <main className="flex-grow container mx-auto px-4 py-6 max-w-3xl">
-        {/* Filter chips */}
-        <div className="flex flex-wrap gap-2 mb-6">
-          {FILTERS.map(({ key, labelKey, icon: Icon }) => {
+        <div role="group" aria-label={t('txn.filtersAria')} className="flex flex-wrap gap-2 mb-4">
+          {FILTERS.map(({ key, icon: Icon }) => {
             const active = filter === key;
-            const count = counts?.[key];
+            const count = counts[key] ?? 0;
             return (
               <button
                 key={key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFilter(key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-card text-muted-foreground border-border hover:text-foreground hover:border-foreground/30"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {t(labelKey)}
-                {typeof count === "number" && (
-                  <span
-                    className={`ms-0.5 tabular-nums ${
-                      active ? "text-primary-foreground/80" : "text-muted-foreground"
-                    }`}
-                  >
-                    {count}
-                  </span>
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-card text-muted-foreground border-border hover:text-foreground hover:border-foreground/30',
                 )}
+              >
+                <Icon className="w-3.5 h-3.5" aria-hidden />
+                {t(`txn.filter.${key}`)}
+                {q.data && <span className={cn('ms-0.5 tabular-nums', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{formatNumber(count)}</span>}
               </button>
             );
           })}
         </div>
 
-        {loading && (
-          <div className="flex items-center justify-center py-20 text-muted-foreground gap-2">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span className="text-sm">{t("transactions.loading")}</span>
-          </div>
-        )}
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mb-4">
+          <DemoBadge />{t('txn.demoNote')}
+        </p>
 
-        {!loading && error && (
-          <div className="rounded-2xl border border-red-200 bg-red-50 text-red-700 px-4 py-3 text-sm">
-            {error}
+        {q.isLoading ? (
+          <LoadingState />
+        ) : q.isError || !q.data ? (
+          <div className="bg-card border rounded-3xl shadow-sm"><ErrorState onRetry={() => q.refetch()} /></div>
+        ) : rows.length === 0 ? (
+          <div className="bg-card border rounded-3xl shadow-sm">
+            <EmptyState
+              title={t('txn.emptyTitle')}
+              body={filter === 'all' ? t('txn.emptyAll') : t('txn.emptyFilter')}
+              action={filter === 'all'
+                ? <Button size="sm" variant="outline" asChild><Link href="/onboarding/connect">{t('txn.connect')}</Link></Button>
+                : undefined}
+            />
           </div>
-        )}
-
-        {!loading && !error && rows.length === 0 && (
-          <div className="rounded-3xl border bg-card p-10 text-center text-sm text-muted-foreground">
-            {t("transactions.empty")}
-          </div>
-        )}
-
-        {!loading && !error && rows.length > 0 && (
-          <div className="bg-card border rounded-3xl p-3 sm:p-4 shadow-sm space-y-1">
-            {rows.map((tx, i) => {
-              const Icon = tx.is_cliq ? Zap : sourceIcon(tx.source);
-              const positive = tx.direction === "credit";
-              const amount = Number(tx.amount);
-              const amountLabel = `${positive ? "+" : "−"}${Number.isFinite(amount) ? amount.toLocaleString() : tx.amount} ${tx.currency}`;
-              return (
-                <motion.div
-                  key={`${tx.source}-${tx.id}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(i * 0.02, 0.3) }}
-                  className="flex items-center gap-4 p-3 rounded-2xl hover:bg-muted/40 transition-colors"
-                >
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                      positive
-                        ? "bg-emerald-500/10 text-emerald-600"
-                        : "bg-red-500/10 text-red-500"
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="flex-grow min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {tx.description || tx.counterparty || t("transactions.untitled")}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {[
-                        formatShortDate(tx.date),
-                        tx.channel || sourceBadge(tx.source, t),
-                        tx.is_cliq ? "CliQ" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-                  <div className="text-end shrink-0">
-                    <div
-                      className={`text-sm font-semibold flex items-center justify-end gap-1 ${
-                        positive ? "text-emerald-600" : "text-foreground"
-                      }`}
-                    >
-                      {positive ? (
-                        <TrendingUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <TrendingDown className="w-3.5 h-3.5 text-muted-foreground" />
-                      )}
-                      {amountLabel}
-                    </div>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      {sourceBadge(tx.source, t)}
-                    </p>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground mb-2" aria-live="polite">
+              {t('txn.showing', { shown: formatNumber(rows.length), total: formatNumber(Math.max(total, rows.length)) })}
+            </p>
+            <ul className={cn('bg-card border rounded-3xl p-2 sm:p-4 shadow-sm space-y-1 transition-opacity', showingStale && 'opacity-60')} aria-busy={showingStale}>
+              {rows.map((tx) => <TransactionRow key={tx.id} tx={tx} />)}
+            </ul>
+          </>
         )}
       </main>
+      <Footer />
     </div>
   );
 }

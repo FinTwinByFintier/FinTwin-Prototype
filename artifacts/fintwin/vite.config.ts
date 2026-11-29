@@ -65,6 +65,13 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
+    // Local dev: forward /api to the Express server (Replit routes /api by path).
+    proxy: {
+      '/api': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: false,
+      },
+    },
     port,
     strictPort: true,
     host: '0.0.0.0',

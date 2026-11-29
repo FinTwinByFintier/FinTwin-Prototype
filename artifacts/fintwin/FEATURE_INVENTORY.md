@@ -1,3 +1,5 @@
+> **Outdated (July 2026).** This inventory describes the app before the master-prompt upgrade. See `CHANGELOG.md`, `SETUP.md` and `ACCEPTANCE.md` at the repository root for the current state.
+
 # FinTwin — Complete Feature Inventory
 > Generated from full codebase inspection. No code was modified.  
 > Status key: ✅ Implemented · ⚠️ Mocked/hardcoded · 🔶 Partial · ❌ Not implemented

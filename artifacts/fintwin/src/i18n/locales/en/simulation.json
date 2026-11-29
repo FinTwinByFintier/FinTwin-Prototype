@@ -1,0 +1,152 @@
+{
+  "simPage": {
+    "title": "Simulation",
+    "subtitle": "Try a decision before you make it. Pick a scenario and move the sliders — your digital twin shows what changes, using your own numbers.",
+    "guideMe": "Guide me",
+    "applyLoan": "Apply for a loan",
+    "applyHint": "Ready to check what you could borrow? See the loans you can apply for.",
+    "loading": "Running your simulation…",
+    "runError": "We couldn't update the simulation. Please try again.",
+    "pickerTitle": "Choose a scenario",
+    "premiumOnly": "Available on FinTwin Premium",
+    "controlsTitle": "Adjust: {{scenario}}",
+    "control": {
+      "hire": {
+        "hireCount": "People to hire",
+        "hireSalary": "Monthly salary per new person"
+      },
+      "revenue_drop": {
+        "dropPct": "Drop in monthly sales",
+        "durationMonths": "How many months"
+      },
+      "rent_increase": {
+        "rentIncreasePct": "Rent increase"
+      },
+      "late_payments": {
+        "latePct": "Share of sales paid late",
+        "lateDays": "How late customers pay"
+      },
+      "new_loan": {
+        "loanAmount": "Loan amount",
+        "loanTermMonths": "Term",
+        "loanRatePct": "Interest rate (% a year)"
+      },
+      "equipment": {
+        "equipmentCost": "Equipment cost",
+        "equipmentType": "Type of equipment"
+      },
+      "seasonal": {
+        "dropPct": "Drop in sales in slow months",
+        "durationMonths": "Slow months"
+      }
+    },
+    "equipmentType": {
+      "general": "General",
+      "solar": "Solar panels",
+      "efficiency": "Energy-efficient"
+    },
+    "help": {
+      "hireSalary": "Starts at your average salary ({{amount}}). Existing staff keep their salaries.",
+      "hireSalaryNone": "Set the salary you would pay. Existing staff keep their salaries.",
+      "loanRate": "Enter the rate your bank quotes. 0 means not set.",
+      "loanTerm": "Up to 84 months.",
+      "equipmentCost": "Enter the price you were quoted. It is spread over 12 months.",
+      "rent": "Your current rent is {{amount}} a month."
+    },
+    "exactValue": "{{label}} — exact value",
+    "rateNotSet": "Not set",
+    "unit": {
+      "months": "{{n}} mo.",
+      "people": "{{n}}",
+      "days": "{{n}} days",
+      "currency": "JOD"
+    },
+    "resultTitle": "What changes",
+    "beforeAfter": "Now vs. this scenario",
+    "now": "Now",
+    "inScenario": "Scenario",
+    "monthlyCosts": "Monthly costs",
+    "points": "{{n}} / 100",
+    "newLoanPayment": "New loan installment each month",
+    "noChange": "No change",
+    "better": "Better",
+    "worse": "Worse",
+    "chart": {
+      "title": "Left over each month — next 4 months",
+      "subtitle": "Dashed line: what's left now. Solid line: what's left in this scenario.",
+      "now": "Left over now",
+      "scenario": "Left over in this scenario"
+    },
+    "insightsTitle": "What this means",
+    "insight": {
+      "negative_cash_flow": "Spending more than you earn",
+      "temporary_dip": "A short dip your cash covers",
+      "score_change": "Credit readiness score change",
+      "green_unlocked": "Green financing",
+      "solar_payback": "Solar payback"
+    },
+    "option": {
+      "score_change": "You could check which loans fit your score",
+      "green_unlocked": "You could look at the Green loan"
+    },
+    "formula": {
+      "title": "How this was calculated",
+      "rule": "The rule",
+      "sources": "Where your numbers came from"
+    },
+    "source": {
+      "scenario": "Your scenario",
+      "calculated": "Calculated"
+    },
+    "input": {
+      "rent": "Monthly rent",
+      "otherFixed": "Other fixed costs",
+      "avgSalary": "Average salary"
+    },
+    "disclosure": "This is a simulation based on the information you provided and the assumptions shown above. It is not financial advice and does not oblige you to take any action. Results may differ in reality. See the <terms>Terms and Conditions</terms>.",
+    "runs": {
+      "title": "Recent runs",
+      "saved": "Saved to recent runs",
+      "emptyTitle": "No saved runs yet",
+      "emptyBody": "Each time you release a slider, the run is saved here. Your last 5 runs are kept.",
+      "summary": "Left over: {{before}} → {{after}}",
+      "restoreAria": "Restore {{scenario}} from {{date}}"
+    },
+    "empty": {
+      "title": "Add your monthly numbers first",
+      "body": "Simulations use your sales and costs. Finish your financial profile to start.",
+      "action": "Complete your profile"
+    },
+    "tour": {
+      "progress": "Step {{current}} of {{total}}",
+      "next": "Next",
+      "finish": "Finish",
+      "skip": "Skip tour",
+      "doneToast": "Tour complete — you can replay it with “Guide me”.",
+      "picker": {
+        "title": "Pick a scenario",
+        "body": "Choose the decision or event you want to test. Scenarios with a lock are part of FinTwin Premium."
+      },
+      "sliders": {
+        "title": "Move the sliders",
+        "body": "Change the numbers for your scenario. The result updates as you move, and each run is saved when you let go."
+      },
+      "result": {
+        "title": "Read the result",
+        "body": "One plain sentence tells you what changes for your business."
+      },
+      "cards": {
+        "title": "Compare before and after",
+        "body": "See how what's left each month, your costs, your scores and how long your cash lasts would change."
+      },
+      "chart": {
+        "title": "See the next 4 months",
+        "body": "The chart compares what's left each month now with this scenario."
+      },
+      "apply": {
+        "title": "Apply for a loan",
+        "body": "When you're ready, check which loans you could apply for."
+      }
+    }
+  }
+}

@@ -1,126 +1,213 @@
-import { useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useLocation } from "wouter";
-import { useOnboarding } from "@/context/OnboardingContext";
-import { StepAuth }           from "@/components/onboarding/StepAuth";
-import { Step1Identity }      from "@/components/onboarding/Step1Identity";
-import { StepVerification }   from "@/components/onboarding/StepVerification";
-import { Step2Size }          from "@/components/onboarding/Step2Size";
-import { StepClassification } from "@/components/onboarding/StepClassification";
-import { Step3Data }          from "@/components/onboarding/Step3Data";
-import { StepConsent }        from "@/components/onboarding/StepConsent";
-import { Step5Complete }      from "@/components/onboarding/Step5Complete";
-import { Navbar }             from "@/components/layout/Navbar";
-import { fetchMe, getToken, routeFromNextStep } from "@/lib/api";
-import { CheckCircle2 }       from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLocation, useRoute, useSearch } from 'wouter';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Navbar } from '@/components/layout/Navbar';
+import { LoadingState, ErrorState } from '@/components/common/QueryState';
+import { api, qk, PROFILE_DERIVED_KEYS, type ProfileView } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import {
+  ObProvider, STEPS, TOTAL_STEPS, isStepSlug, slugOf, stepNumber,
+  type ObContextValue, type ProfilePatch, type ContinueOptions, type StepSlug,
+} from '@/components/onboarding/shared';
+import { StepRegistration } from '@/components/onboarding/StepRegistration';
+import { StepBusiness } from '@/components/onboarding/StepBusiness';
+import { StepSize } from '@/components/onboarding/StepSize';
+import { StepClassification } from '@/components/onboarding/StepClassification';
+import { StepConsent } from '@/components/onboarding/StepConsent';
+import { StepConnect } from '@/components/onboarding/StepConnect';
+import { StepNumbers } from '@/components/onboarding/StepNumbers';
+import { StepAssessment } from '@/components/onboarding/StepAssessment';
+import { StepReview } from '@/components/onboarding/StepReview';
 
-// Internal step map (Docs step removed):
-// 1=Auth  2=Identity  3=Verify(internal)  4=Scale  5=Classify(internal)  6=Consent  7=Connect  8=Complete
+const STEP_COMPONENTS: Record<StepSlug, ComponentType> = {
+  registration: StepRegistration,
+  business: StepBusiness,
+  size: StepSize,
+  classification: StepClassification,
+  consent: StepConsent,
+  connect: StepConnect,
+  numbers: StepNumbers,
+  assessment: StepAssessment,
+  review: StepReview,
+};
 
-// Only these steps appear in the progress bar:
-const VISIBLE_STEPS = [
-  { label: 'Identity', internalStep: 2 },
-  { label: 'Scale',    internalStep: 4 },
-  { label: 'Consent',  internalStep: 6 },
-  { label: 'Connect',  internalStep: 7 },
-  { label: 'Complete', internalStep: 8 },
-];
-
-/** Map internal step → 0-based visible index. */
-function getVisibleIndex(s: number): number {
-  if (s <= 2) return 0; // Identity
-  if (s <= 4) return 1; // Scale
-  if (s <= 6) return 2; // Consent
-  if (s === 7) return 3; // Connect
-  return 4;              // Complete
-}
+/** Steps whose content needs a wider card. */
+const WIDE: StepSlug[] = ['connect', 'review'];
 
 export default function Onboarding() {
-  const { currentStep, resumeAtStep, hydrateFromProfile } = useOnboarding();
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const qc = useQueryClient();
   const [, setLocation] = useLocation();
+  const [, params] = useRoute<{ step: string }>('/onboarding/:step');
+  const search = useSearch();
+  const returnToReview = new URLSearchParams(search).get('return') === 'review';
+  const rawStep = params?.step;
 
-  // Resume from backend if the user returns mid-flow (refresh / later visit).
+  const profileQ = useQuery({ queryKey: qk.profile, queryFn: api.profile });
+  const consentsQ = useQuery({ queryKey: qk.consents, queryFn: api.consents });
+  const [saving, setSaving] = useState(false);
+
+  const profile = profileQ.data?.profile;
+  const dataConsent = !!consentsQ.data?.consents.some((c) => c.type === 'data_processing' && !c.revokedAt);
+  const loaded = !!profile && !!consentsQ.data;
+
+  /* Where to resume: the saved step (confirmed → review; consent already given → connect). */
+  const resumeSlug = useMemo<StepSlug | null>(() => {
+    if (!profile) return null;
+    if (profile.status === 'confirmed') return 'review';
+    const saved = slugOf(profile.onboardingStep);
+    return saved === 'consent' && dataConsent ? 'connect' : saved;
+  }, [profile, dataConsent]);
+
+  // /onboarding (or an unknown / not-yet-reached step) → the saved step.
+  const allowed = !!profile && isStepSlug(rawStep)
+    && (profile.status === 'confirmed' || stepNumber(rawStep) <= Math.max(profile.onboardingStep, 1));
   useEffect(() => {
-    if (!getToken()) return;
-    let cancelled = false;
-    fetchMe()
-      .then((me) => {
-        if (cancelled) return;
-        hydrateFromProfile(me.profile);
-        if (routeFromNextStep(me.next_step) === "/dashboard") {
-          setLocation("/dashboard");
-          return;
-        }
-        resumeAtStep(me.next_step);
-      })
-      .catch(() => {
-        /* stay on current local step */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [resumeAtStep, setLocation, hydrateFromProfile]);
+    if (!loaded || !resumeSlug) return;
+    if (!allowed) setLocation(`/onboarding/${resumeSlug}`, { replace: true });
+  }, [loaded, allowed, resumeSlug, setLocation]);
 
-  const visibleIdx   = getVisibleIndex(currentStep);
-  const totalVisible = VISIBLE_STEPS.length;
-  const fillPct      = (visibleIdx / (totalVisible - 1)) * 100;
+  const step: StepSlug | null = allowed && isStepSlug(rawStep) ? rawStep : null;
+
+  // Move focus to the new step's title for screen-reader and keyboard users.
+  useEffect(() => {
+    if (!step) return;
+    const id = window.setTimeout(() => {
+      if (window.location.hash) return;
+      document.getElementById('ob-step-title')?.focus({ preventScroll: true });
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [step]);
+
+  const goTo = useCallback((slug: StepSlug, opts?: { replace?: boolean; hash?: string; keepReturn?: boolean }) => {
+    const q = opts?.keepReturn ? '?return=review' : '';
+    setLocation(`/onboarding/${slug}${q}${opts?.hash ? `#${opts.hash}` : ''}`, { replace: opts?.replace });
+  }, [setLocation]);
+
+  const nextOf = useCallback((s: StepSlug): StepSlug => {
+    const n = slugOf(stepNumber(s) + 1);
+    return n === 'consent' && dataConsent ? 'connect' : n;
+  }, [dataConsent]);
+
+  const prevStep: StepSlug | null = useMemo(() => {
+    if (!step) return null;
+    if (returnToReview) return 'review';
+    if (step === 'registration') return null;
+    const p = slugOf(stepNumber(step) - 1);
+    return p === 'consent' && dataConsent ? 'classification' : p;
+  }, [step, returnToReview, dataConsent]);
+
+  const applyView = useCallback((v: ProfileView) => {
+    qc.setQueryData(qk.profile, v);
+    for (const key of PROFILE_DERIVED_KEYS) {
+      if (key === qk.profile) continue;
+      void qc.invalidateQueries({ queryKey: key });
+    }
+    void qc.invalidateQueries({ queryKey: qk.me });
+  }, [qc]);
+
+  const save = useCallback<ObContextValue['save']>(async (patch, opts) => {
+    setSaving(true);
+    try {
+      const v = await api.updateProfile({ ...patch, ...(opts?.estimatedFields?.length ? { estimatedFields: opts.estimatedFields } : {}) });
+      applyView(v);
+      if (opts?.toast) toast({ title: opts.toast });
+      return v;
+    } catch {
+      toast({ title: t('ob.saveError'), variant: 'destructive' });
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }, [applyView, toast, t]);
+
+  const saveAndContinue = useCallback(async (patch: ProfilePatch, opts?: ContinueOptions) => {
+    if (!step || !profile) return false;
+    const target: StepSlug = returnToReview ? 'review' : opts?.next ?? nextOf(step);
+    const v = await save(
+      { ...patch, onboardingStep: Math.max(profile.onboardingStep || 1, stepNumber(target)) },
+      { estimatedFields: opts?.estimatedFields, toast: opts?.toast ?? (returnToReview ? t('ob.saved') : undefined) },
+    );
+    if (!v) return false;
+    goTo(target);
+    return true;
+  }, [step, profile, returnToReview, nextOf, save, goTo, t]);
+
+  const goBack = useCallback(() => {
+    if (prevStep) goTo(prevStep);
+  }, [prevStep, goTo]);
+
+  const ctx: ObContextValue | null = profileQ.data && profile && step
+    ? {
+        view: profileQ.data, profile, step, returnToReview, dataConsent, save, saveAndContinue, saving,
+        goTo: (s, o) => goTo(s, { ...o, keepReturn: false }), goBack, prevStep,
+      }
+    : null;
+
+  const n = step ? stepNumber(step) : 0;
+  const wide = step ? WIDE.includes(step) : false;
+  const Current = step ? STEP_COMPONENTS[step] : null;
 
   return (
-    <div className="min-h-screen flex flex-col font-sans bg-background">
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Navbar />
-
-      <main className="flex-grow flex flex-col py-10 px-4">
-        {/* Progress bar */}
-        <div className="max-w-3xl mx-auto w-full mb-10">
-          <div className="flex items-center justify-between relative">
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-0.5 bg-muted -z-10 rounded-full" />
-            <motion.div
-              className="absolute left-0 top-1/2 -translate-y-1/2 h-0.5 bg-primary -z-10 rounded-full"
-              animate={{ width: `${fillPct}%` }}
-              transition={{ duration: 0.4, ease: 'easeInOut' }}
+      <main id="main-content" className="flex-1 px-4 py-6 sm:py-10">
+        <div className={cn('mx-auto w-full', wide ? 'max-w-3xl' : 'max-w-xl')}>
+          {(profileQ.isError || consentsQ.isError) ? (
+            <ErrorState
+              message={t('ob.loadError')}
+              onRetry={() => { void profileQ.refetch(); void consentsQ.refetch(); }}
             />
-
-            {VISIBLE_STEPS.map((step, i) => {
-              const done   = visibleIdx > i;
-              const active = visibleIdx === i;
-              return (
-                <div key={step.label} className="flex flex-col items-center gap-1.5">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold border-2 transition-all duration-300 ${
-                    done
-                      ? 'bg-primary border-primary text-primary-foreground'
-                      : active
-                      ? 'bg-primary border-primary text-primary-foreground scale-110 shadow-md shadow-primary/20'
-                      : 'bg-card border-muted text-muted-foreground'
-                  }`}>
-                    {done ? <CheckCircle2 className="w-4 h-4" /> : i + 1}
-                  </div>
-                  <span className={`text-[10px] font-medium hidden sm:block ${active || done ? 'text-foreground' : 'text-muted-foreground'}`}>
-                    {step.label}
-                  </span>
+          ) : !ctx || !Current ? (
+            <LoadingState />
+          ) : (
+            <>
+              <div className="mb-6">
+                <div className="flex items-center justify-between gap-3 text-xs font-medium text-muted-foreground mb-2">
+                  <span>{t('ob.progress', { n, total: TOTAL_STEPS })}</span>
+                  <span className="truncate">{t(`ob.steps.${step}`)}</span>
                 </div>
-              );
-            })}
-          </div>
-
-          <p className="text-center text-xs text-muted-foreground mt-4">
-            Step {visibleIdx + 1} of {totalVisible}
-          </p>
-        </div>
-
-        {/* Step content */}
-        <div className="flex-grow flex items-start justify-center">
-          <div className="w-full">
-            <AnimatePresence mode="wait">
-              {currentStep === 1 && <StepAuth         key="step-auth"     />}
-              {currentStep === 2 && <Step1Identity    key="step-identity" />}
-              {currentStep === 3 && <StepVerification key="step-verify"   />}
-              {currentStep === 4 && <Step2Size        key="step-size"     />}
-              {currentStep === 5 && <StepClassification key="step-classify" />}
-              {currentStep === 6 && <StepConsent      key="step-consent"  />}
-              {currentStep === 7 && <Step3Data        key="step-data"     />}
-              {currentStep === 8 && <Step5Complete    key="step-complete" />}
-            </AnimatePresence>
-          </div>
+                <div
+                  className="h-2 w-full rounded-full bg-muted overflow-hidden"
+                  role="progressbar"
+                  aria-label={t('ob.progressAria')}
+                  aria-valuemin={1}
+                  aria-valuemax={TOTAL_STEPS}
+                  aria-valuenow={n}
+                  aria-valuetext={t('ob.progress', { n, total: TOTAL_STEPS })}
+                >
+                  <motion.div
+                    className="h-full bg-primary rounded-full"
+                    initial={false}
+                    animate={{ width: `${(n / TOTAL_STEPS) * 100}%` }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                  />
+                </div>
+                <ol className="sr-only">
+                  {STEPS.map((s, i) => (
+                    <li key={s} aria-current={s === step ? 'step' : undefined}>{t(`ob.steps.${s}`)}{i + 1 < n ? ` — ${t('ob.stepDone')}` : ''}</li>
+                  ))}
+                </ol>
+              </div>
+              <ObProvider value={ctx}>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={step}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.18 }}
+                  >
+                    <Current />
+                  </motion.div>
+                </AnimatePresence>
+              </ObProvider>
+            </>
+          )}
         </div>
       </main>
     </div>

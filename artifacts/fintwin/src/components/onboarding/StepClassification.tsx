@@ -1,82 +1,85 @@
-import { motion } from "framer-motion";
-import { useOnboarding } from "@/context/OnboardingContext";
-import { Button } from "@/components/ui/button";
-import { Building2, ArrowLeft, ArrowRight } from "lucide-react";
+import { useTranslation } from 'react-i18next';
+import { Check, Scale } from 'lucide-react';
+import type { Category } from '@workspace/core';
+import { Button } from '@/components/ui/button';
+import { WhyButton } from '@/components/common/Why';
+import { cn } from '@/lib/utils';
+import { Notice, StepCard, StepFooter, useFooterLabels, useOb } from './shared';
 
-const CATEGORY_META: Record<string, { color: string; badge: string; desc: string }> = {
-  'Micro Enterprise': {
-    color: 'text-blue-600 bg-blue-500/10',
-    badge: 'bg-blue-500/10 text-blue-700',
-    desc: 'Under 5 employees · Under 100,000 JOD annual revenue',
-  },
-  'Small Enterprise': {
-    color: 'text-primary bg-primary/10',
-    badge: 'bg-primary/10 text-primary',
-    desc: '5–19 employees · 100,000–999,999 JOD annual revenue',
-  },
-  'Medium Enterprise': {
-    color: 'text-purple-600 bg-purple-500/10',
-    badge: 'bg-purple-500/10 text-purple-700',
-    desc: '20+ employees · 1,000,000+ JOD annual revenue',
-  },
-};
+const CATEGORIES: Category[] = ['micro', 'small', 'medium'];
 
 export function StepClassification() {
-  const { state, setCurrentStep } = useOnboarding();
-  const category = state.category || 'Micro Enterprise';
-  const meta = CATEGORY_META[category] || CATEGORY_META['Micro Enterprise'];
+  const { t } = useTranslation();
+  const { view, saveAndContinue, saving, goTo } = useOb();
+  const { continueLabel } = useFooterLabels();
+  const c = view.classification;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
-      className="max-w-xl mx-auto"
+    <StepCard
+      icon={<Scale className="w-7 h-7" />}
+      title={t('ob.classification.title')}
+      subtitle={t('ob.classification.subtitle')}
+      footer={
+        <StepFooter
+          back={{ label: t('ob.classification.editInfo'), onClick: () => goTo('size') }}
+          primary={{ label: continueLabel, onClick: () => void saveAndContinue({}), loading: saving, disabled: !c }}
+        />
+      }
     >
-      <div className="mb-8 text-center">
-        <h2 className="text-3xl font-bold mb-2">Business Classification</h2>
-        <p className="text-muted-foreground">Based on Jordan's MSME classification framework.</p>
-      </div>
+      {!c ? (
+        <Notice tone="warning" role="alert" title={t('ob.classification.missing')}>
+          <Button type="button" variant="outline" size="sm" className="mt-2 rounded-full" onClick={() => goTo('size')}>
+            {t('ob.classification.editInfo')}
+          </Button>
+        </Notice>
+      ) : (
+        <>
+          <div className="rounded-2xl bg-primary/10 border border-primary/30 p-5 text-center">
+            <p className="text-xs font-bold tracking-wider uppercase text-muted-foreground">{t('ob.classification.classifiedAs')}</p>
+            <p className="mt-2 text-2xl sm:text-3xl font-extrabold">{t(`classification.${c.category}`)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t(c.ranges[c.category].employeesKey)} · {t(c.ranges[c.category].revenueKey)}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
+              <span className="text-muted-foreground">{t(`ob.classification.deciding.${c.decidingCriterion}`)}</span>
+              <WhyButton why={c.why} title={t('ob.classification.whyTitle')} />
+            </div>
+          </div>
 
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.1 }}
-        className="bg-card border-2 border-primary/20 rounded-3xl p-10 text-center relative overflow-hidden shadow-sm"
-      >
-        {/* Background decoration */}
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
+          <div>
+            <p className="text-sm font-medium mb-2">{t('ob.classification.rangesTitle')}</p>
+            <ul className="space-y-2">
+              {CATEGORIES.map((cat) => {
+                const current = cat === c.category;
+                return (
+                  <li
+                    key={cat}
+                    aria-current={current ? 'true' : undefined}
+                    className={cn(
+                      'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
+                      current ? 'border-primary bg-primary/10' : 'border-border',
+                    )}
+                  >
+                    <span>
+                      <span className={cn('block font-semibold', !current && 'text-muted-foreground')}>{t(`classification.${cat}`)}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {t(c.ranges[cat].employeesKey)} · {t(c.ranges[cat].revenueKey)}
+                      </span>
+                    </span>
+                    {current && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground whitespace-nowrap">
+                        <Check className="w-3.5 h-3.5" aria-hidden />{t('ob.classification.current')}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', bounce: 0.5, delay: 0.2 }}
-          className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 ${meta.color}`}
-        >
-          <Building2 className="w-10 h-10" />
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
-          <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-            Your business is classified as
-          </p>
-          <h3 className="text-4xl font-bold mb-3">{category}</h3>
-          <p className="text-sm text-muted-foreground mb-2">{meta.desc}</p>
-          <p className="text-sm text-muted-foreground max-w-sm mx-auto mt-4">
-            This helps us match you with suitable financing products and credit readiness tools.
-          </p>
-        </motion.div>
-      </motion.div>
-
-      <div className="flex justify-between mt-6">
-        <Button variant="outline" className="rounded-full" onClick={() => setCurrentStep(4)}>
-          <ArrowLeft className="me-2 w-4 h-4" /> Edit Information
-        </Button>
-        <Button className="rounded-full px-8" onClick={() => setCurrentStep(6)}>
-          Continue <ArrowRight className="ms-2 w-4 h-4" />
-        </Button>
-      </div>
-    </motion.div>
+          <p className="text-sm text-muted-foreground text-center">{t('ob.classification.body')}</p>
+        </>
+      )}
+    </StepCard>
   );
 }

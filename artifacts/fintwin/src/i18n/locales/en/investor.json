@@ -1,0 +1,198 @@
+{
+  "investor": {
+    "title": "Investor Discovery Platform",
+    "futureWork": "Future Work",
+    "subtitle": "A future idea: connecting promising SMEs and entrepreneurs with investors through shared financial and sustainability indicators.",
+    "sampleBanner": "Sample profiles — fictional data for demonstration. Not real businesses or investors.",
+    "prototypeNote": "This page shows a possible future expansion of FinTwin. It is not part of the current product, and nothing here is an investment recommendation.",
+    "overview": {
+      "businesses": {
+        "title": "For businesses",
+        "body": "Build an investment profile from FinTwin's financial and sustainability indicators."
+      },
+      "investors": {
+        "title": "For investors",
+        "body": "Find promising SMEs and entrepreneurs using standard platform indicators instead of scattered information."
+      },
+      "ecosystem": {
+        "title": "For the ecosystem",
+        "body": "Grow investment opportunities while encouraging healthy finances and sustainable business practices."
+      }
+    },
+    "type": {
+      "enterprise": "Enterprise",
+      "individual": "Individual",
+      "individualLong": "Individual entrepreneur"
+    },
+    "sectors": {
+      "retail": "Retail & trade",
+      "food": "Food & hospitality",
+      "manufacturing": "Small manufacturing",
+      "services": "Services",
+      "professional": "Professional services",
+      "agriculture": "Agriculture",
+      "crafts": "Crafts & trades",
+      "other": "Other"
+    },
+    "classes": {
+      "micro": "Micro",
+      "small": "Small",
+      "medium": "Medium"
+    },
+    "classLong": "{{size}} business",
+    "cities": {
+      "amman": "Amman",
+      "irbid": "Irbid",
+      "zarqa": "Zarqa",
+      "aqaba": "Aqaba",
+      "madaba": "Madaba",
+      "salt": "Salt",
+      "karak": "Karak",
+      "jerash": "Jerash"
+    },
+    "scores": {
+      "fintwin": "FinTwin score",
+      "financial": "Financial health",
+      "green": "Green score",
+      "growth": "Growth readiness",
+      "ranking": "Overall ranking"
+    },
+    "short": {
+      "fintwin": "FinTwin",
+      "financial": "Financial",
+      "green": "Green",
+      "growth": "Growth",
+      "ranking": "Ranking"
+    },
+    "weighted": "{{label}} (×{{weight}})",
+    "outOf100": "{{value}}/100",
+    "rank": "#{{rank}}",
+    "rankAria": "Rank {{rank}}",
+    "verified": "Verified (sample)",
+    "notVerified": "Not verified",
+    "leaderboard": {
+      "title": "Top 10 leaderboard (sample data)",
+      "colRank": "#",
+      "colBusiness": "Business",
+      "colSector": "Sector",
+      "rowAria": "View sample profile: {{name}}, rank {{rank}}"
+    },
+    "discovery": {
+      "title": "Browse sample profiles",
+      "count": "Profiles shown: {{count}} — demonstration data only",
+      "searchLabel": "Search sample profiles",
+      "searchPlaceholder": "Search name, sector, city…",
+      "clearSearch": "Clear search",
+      "filters": "Filters",
+      "activeFilters": "Active filters: {{count}}"
+    },
+    "filters": {
+      "type": "Type",
+      "all": "All",
+      "sector": "Sector",
+      "allSectors": "All sectors",
+      "classification": "Business size",
+      "allSizes": "All sizes",
+      "city": "City",
+      "allCities": "All cities",
+      "minFintwin": "Minimum FinTwin score: {{value}}",
+      "minGreen": "Minimum green score: {{value}}",
+      "sortBy": "Sort by",
+      "verifiedOnly": "Verified only",
+      "clearAll": "Clear all filters"
+    },
+    "sort": {
+      "ranking": "Overall ranking",
+      "fintwinScore": "FinTwin score",
+      "greenScore": "Green score",
+      "financialHealthScore": "Financial health",
+      "growthReadinessScore": "Growth readiness",
+      "fundingRange": "Funding amount (highest first)"
+    },
+    "empty": {
+      "title": "No sample profiles match your filters.",
+      "clear": "Clear filters"
+    },
+    "card": {
+      "viewAria": "View sample profile: {{name}}",
+      "addCompare": "Add {{name}} to comparison",
+      "removeCompare": "Remove {{name}} from comparison",
+      "compareFull": "You can compare up to 3 profiles"
+    },
+    "detail": {
+      "sampleNote": "Fictional sample profile — not a real business, not a real investor and not an investment recommendation.",
+      "yearsOperating": "Years operating: {{count}}",
+      "lastUpdated": "Last updated: {{date}}",
+      "fundingGoal": "Funding goal",
+      "fundingRange": "Funding range",
+      "platformScores": "Platform scores (sample)",
+      "standoutTitle": "Why this profile stands out",
+      "sustainability": "Sustainability highlights",
+      "investment": "Investment highlights",
+      "expressInterest": "Express interest (demo)",
+      "addCompare": "Add to compare",
+      "inCompare": "In comparison"
+    },
+    "standout": {
+      "green": "Strong sustainability indicators.",
+      "financial": "Strong financial health.",
+      "growth": "Ready for growth.",
+      "topRanked": "Among the highest-ranked sample profiles.",
+      "verified": "Marked as verified in this sample data.",
+      "trackRecord": "Operating track record: {{count}} years.",
+      "solid": "Solid overall platform indicators."
+    },
+    "compare": {
+      "title": "Compare profiles",
+      "regionLabel": "Profile comparison",
+      "selected": "{{count}}/3 selected",
+      "clearAll": "Clear all",
+      "remove": "Remove {{name}} from comparison",
+      "rows": {
+        "sector": "Sector",
+        "city": "City",
+        "classification": "Business size",
+        "fundingGoal": "Funding goal",
+        "fundingRange": "Funding range",
+        "fintwin": "FinTwin score",
+        "financial": "Financial health",
+        "green": "Green score",
+        "growth": "Growth readiness",
+        "ranking": "Overall ranking",
+        "verification": "Verification status"
+      }
+    },
+    "interest": {
+      "title": "Express interest (demo)",
+      "demoNote": "Demo only — this form sends nothing and saves nothing. No one will be contacted.",
+      "name": "Your name",
+      "namePlaceholder": "Your name",
+      "organization": "Organisation",
+      "organizationPlaceholder": "Fund or company (optional)",
+      "email": "Email",
+      "emailPlaceholder": "you@example.com",
+      "interestType": "Type of interest",
+      "interestTypePlaceholder": "Choose a type…",
+      "types": {
+        "equity": "Equity investment",
+        "debt": "Debt financing",
+        "mentorship": "Mentoring & advice",
+        "partnership": "Strategic partnership",
+        "grant": "Grant or blended finance",
+        "other": "Other"
+      },
+      "message": "Message",
+      "messagePlaceholder": "Briefly describe your interest or what you are looking for…",
+      "required": "required",
+      "submit": "Try it (demo — nothing is sent)",
+      "doneTitle": "Demo complete — nothing was sent.",
+      "doneBody": "This is a demonstration. No message was sent and your details were not saved.",
+      "close": "Close"
+    },
+    "roadmap": {
+      "title": "Future roadmap",
+      "body": "This prototype shows how FinTwin could grow into an investment discovery space where SMEs and entrepreneurs choose to share their financial and sustainability indicators to become more visible to funders.",
+      "disclaimer": "All profiles, rankings and interactions on this page are fictional sample data. They are not real businesses or investors and are not investment recommendations."
+    }
+  }
+}

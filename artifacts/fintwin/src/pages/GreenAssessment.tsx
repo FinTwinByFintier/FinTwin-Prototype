@@ -1,517 +1,206 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useLocation } from "wouter";
-import { Navbar } from "@/components/layout/Navbar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  ApiError,
-  getToken,
-  submitGreenAssessment,
-  type GreenAssessmentPayload,
-  type GreenAssessmentResult,
-} from "@/lib/api";
-import { invalidateTwinData } from "@/lib/queryClient";
-import {
-  Zap, Droplets, Car, Award,
-  CheckCircle2, ChevronRight, ChevronLeft,
-  Loader2, AlertCircle,
-} from "lucide-react";
+import { useEffect, useState } from 'react';
+import { useLocation } from 'wouter';
+import { useTranslation } from 'react-i18next';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, Award, Car, CheckCircle2, Droplets, Loader2, Zap } from 'lucide-react';
+import { Navbar } from '@/components/layout/Navbar';
+import { Button } from '@/components/ui/button';
+import { NumberField } from '@/components/common/NumberField';
+import { LoadingState, ErrorState } from '@/components/common/QueryState';
+import { api, qk, PROFILE_DERIVED_KEYS } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
-/* ─── Store result for GreenScore page ─────────────────────── */
-export let lastGreenAssessmentResult: GreenAssessmentResult | null = null;
+/* Green self-assessment. Answers are saved on the server; solar panels and
+   energy-efficient equipment feed the Green score (existing +8 / +5 rules). */
+
+export interface GreenAnswers {
+  solar_panels: boolean;
+  energy_efficient_equipment: string[];
+  monthly_electricity_consumption: number | null;
+  energy_monitoring: boolean;
+  renewable_percentage: number | null;
+  water_source: string;
+  water_recycling: boolean;
+  monthly_water_consumption: number | null;
+  water_monitoring: boolean;
+  employee_commute: string;
+  ev_charging: boolean;
+  delivery_methods: string[];
+  route_optimization: boolean;
+  iso14001: boolean;
+  green_building: boolean;
+  local_green_awards: boolean;
+  environmental_audits: boolean;
+  sustainability_report: boolean;
+}
+
+const EMPTY: GreenAnswers = {
+  solar_panels: false, energy_efficient_equipment: [], monthly_electricity_consumption: null, energy_monitoring: false,
+  renewable_percentage: null, water_source: '', water_recycling: false, monthly_water_consumption: null, water_monitoring: false,
+  employee_commute: '', ev_charging: false, delivery_methods: [], route_optimization: false, iso14001: false, green_building: false,
+  local_green_awards: false, environmental_audits: false, sustainability_report: false,
+};
+
+export const EQUIPMENT = ['led', 'hvac', 'thermostat', 'appliances', 'motors'] as const;
+export const DELIVERY = ['ev', 'bike', 'hybrid', 'fuel', 'courier'] as const;
+const WATER = ['municipal', 'well', 'tanker', 'rainwater'] as const;
+const COMMUTE = ['personal_car', 'public_transport', 'carpool', 'walk_bike', 'remote'] as const;
 
 const STEPS = [
-  { id: "energy", label: "Energy", icon: Zap },
-  { id: "water", label: "Water", icon: Droplets },
-  { id: "transportation", label: "Transport", icon: Car },
-  { id: "certifications", label: "Certifications", icon: Award },
-];
+  { id: 'energy', icon: Zap },
+  { id: 'water', icon: Droplets },
+  { id: 'transport', icon: Car },
+  { id: 'certifications', icon: Award },
+] as const;
 
-const EQUIPMENT_OPTIONS = [
-  "LED lighting",
-  "Efficient HVAC",
-  "Smart thermostat",
-  "Energy-efficient appliances",
-  "Variable-speed motors",
-];
-
-const DELIVERY_OPTIONS = [
-  "EV delivery",
-  "Bike / cargo bike",
-  "Hybrid van",
-  "Petrol / diesel fleet",
-  "Third-party courier",
-];
-
-function ToggleCard({
-  label,
-  sub,
-  value,
-  onChange,
-}: {
-  label: string;
-  sub?: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
+function Toggle({ label, sub, value, onChange }: { label: string; sub?: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button
-      type="button"
-      onClick={() => onChange(!value)}
-      className={`w-full text-left flex items-center gap-3 px-4 py-3 rounded-2xl border transition-all ${
-        value
-          ? "border-emerald-500/40 bg-emerald-500/5"
-          : "border-border hover:border-primary/30 hover:bg-muted/30"
-      }`}
-    >
-      <div
-        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
-          value ? "bg-emerald-600 border-emerald-600" : "border-muted-foreground/40"
-        }`}
-      >
+    <button type="button" role="switch" aria-checked={value} onClick={() => onChange(!value)}
+      className={cn('w-full text-start flex items-center gap-3 px-4 py-3 rounded-2xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        value ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-border hover:bg-muted/40')}>
+      <span className={cn('w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0', value ? 'bg-emerald-600 border-emerald-600' : 'border-muted-foreground/40')} aria-hidden>
         {value && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm font-medium">{label}</p>
-        {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-      </div>
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
+      </span>
     </button>
   );
 }
 
-function ChipMulti({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: string[];
-  value: string[];
-  onChange: (v: string[]) => void;
-}) {
-  const toggle = (opt: string) => {
-    if (value.includes(opt)) onChange(value.filter((x) => x !== opt));
-    else onChange([...value, opt]);
-  };
+function Chips({ label, options, value, onChange, prefix }: { label: string; options: readonly string[]; value: string[]; onChange: (v: string[]) => void; prefix: string }) {
+  const { t } = useTranslation();
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{label}</p>
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium mb-2">{label}</legend>
       <div className="flex flex-wrap gap-2">
-        {options.map((opt) => {
-          const on = value.includes(opt);
+        {options.map((o) => {
+          const on = value.includes(o);
           return (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => toggle(opt)}
-              className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${
-                on
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 font-medium"
-                  : "border-border text-muted-foreground hover:border-primary/30"
-              }`}
-            >
-              {opt}
+            <button key={o} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])}
+              className={cn('px-3 py-1.5 rounded-full border text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                on ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-medium' : 'border-border text-muted-foreground hover:text-foreground')}>
+              {t(`${prefix}.${o}`)}
             </button>
           );
         })}
       </div>
-    </div>
+    </fieldset>
   );
 }
 
-function RadioGroup({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
+function Choice({ label, options, value, onChange, prefix }: { label: string; options: readonly string[]; value: string; onChange: (v: string) => void; prefix: string }) {
+  const { t } = useTranslation();
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-foreground">{label}</p>
-      <div className="grid grid-cols-2 gap-2">
-        {options.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => onChange(opt.value)}
-            className={`px-3 py-2.5 rounded-xl border text-sm text-left transition-all ${
-              value === opt.value
-                ? "border-primary bg-primary/8 text-primary font-medium"
-                : "border-border hover:border-primary/30 hover:bg-muted/30 text-foreground"
-            }`}
-          >
-            {opt.label}
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium mb-2">{label}</legend>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {options.map((o) => (
+          <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(o)}
+            className={cn('px-3 py-2.5 rounded-xl border text-sm text-start transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              value === o ? 'border-primary bg-primary/10 font-medium' : 'border-border hover:bg-muted/40')}>
+            {t(`${prefix}.${o}`)}
           </button>
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 }
 
-function defaultForm(): GreenAssessmentPayload {
-  return {
-    solar_panels: false,
-    energy_efficient_equipment: [],
-    monthly_electricity_consumption: 800,
-    energy_monitoring: false,
-    renewable_percentage: 0,
-    water_source: "municipal",
-    water_recycling: false,
-    monthly_water_consumption: 25000,
-    water_monitoring: false,
-    employee_commute: "personal_car",
-    ev_charging: false,
-    delivery_methods: [],
-    route_optimization: false,
-    iso14001: false,
-    green_building: false,
-    local_green_awards: false,
-    environmental_audits: false,
-    sustainability_report: false,
-  };
-}
-
-function isStepValid(step: number, form: GreenAssessmentPayload): boolean {
-  if (step === 0) {
-    return (
-      form.renewable_percentage >= 0 &&
-      form.renewable_percentage <= 100 &&
-      form.monthly_electricity_consumption >= 0
-    );
-  }
-  if (step === 1) return !!form.water_source && form.monthly_water_consumption >= 0;
-  if (step === 2) return !!form.employee_commute;
-  return true;
-}
-
 export default function GreenAssessment() {
+  const { t } = useTranslation();
   const [, navigate] = useLocation();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const query = useQuery({ queryKey: qk.greenAssessment, queryFn: api.greenAssessment });
+  const [form, setForm] = useState<GreenAnswers>(EMPTY);
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<GreenAssessmentPayload>(defaultForm);
-  const [rawRenewable, setRawRenewable] = useState<string>("0");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const set = <K extends keyof GreenAssessmentPayload>(k: K, v: GreenAssessmentPayload[K]) =>
-    setForm((prev) => ({ ...prev, [k]: v }));
+  useEffect(() => {
+    if (query.data?.answers) setForm({ ...EMPTY, ...(query.data.answers as Partial<GreenAnswers>) });
+  }, [query.data]);
 
-  const canAdvance = isStepValid(step, form);
-  const isLastStep = step === STEPS.length - 1;
-  const fillPct = (step / (STEPS.length - 1)) * 100;
+  const set = <K extends keyof GreenAnswers>(k: K, v: GreenAnswers[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const handleNext = () => {
-    if (!canAdvance) return;
-    if (isLastStep) void handleSubmit();
-    else setStep((s) => s + 1);
-  };
-
-  const handleSubmit = async () => {
-    if (!getToken()) {
-      navigate("/login");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
+  const submit = async () => {
+    setSaving(true);
     try {
-      const result = await submitGreenAssessment(form);
-      lastGreenAssessmentResult = result;
-      sessionStorage.setItem("ft_green_result", JSON.stringify(result));
-      void invalidateTwinData(); // green score changed — refresh cached dashboard/scoring/simulation
-      navigate("/green-score");
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not submit. Check your connection and try again.",
-      );
-      setSubmitting(false);
+      await api.saveGreenAssessment(form as unknown as Record<string, unknown>);
+      await Promise.all([qc.invalidateQueries({ queryKey: qk.greenAssessment }), ...PROFILE_DERIVED_KEYS.map((k) => qc.invalidateQueries({ queryKey: k }))]);
+      toast({ title: t('green.saved') });
+      navigate('/green-score');
+    } catch {
+      toast({ title: t('ui.toast.error'), variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
   };
 
   const StepIcon = STEPS[step].icon;
-
   return (
     <div className="min-h-screen flex flex-col font-sans bg-background">
       <Navbar />
-
-      <main className="flex-grow container mx-auto px-4 py-10 max-w-2xl">
-        <div className="mb-10">
-          <div className="flex items-center justify-between relative mb-4">
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-0.5 bg-muted rounded-full -z-10" />
-            <motion.div
-              className="absolute left-0 top-1/2 -translate-y-1/2 h-0.5 bg-primary rounded-full -z-10"
-              animate={{ width: `${fillPct}%` }}
-              transition={{ duration: 0.4, ease: "easeInOut" }}
-            />
-            {STEPS.map((s, i) => {
-              const done = i < step;
-              const active = i === step;
-              const Icon = s.icon;
-              return (
-                <div key={s.id} className="flex flex-col items-center gap-1.5">
-                  <div
-                    className={`w-9 h-9 rounded-full flex items-center justify-center border-2 transition-all ${
-                      done
-                        ? "bg-primary border-primary text-primary-foreground"
-                        : active
-                          ? "bg-primary border-primary text-primary-foreground scale-110 shadow-md shadow-primary/20"
-                          : "bg-card border-muted text-muted-foreground"
-                    }`}
-                  >
-                    {done ? <CheckCircle2 className="w-4 h-4" /> : <Icon className="w-4 h-4" />}
-                  </div>
-                  <span
-                    className={`text-[10px] font-medium hidden sm:block ${
-                      active || done ? "text-foreground" : "text-muted-foreground"
-                    }`}
-                  >
-                    {s.label}
-                  </span>
-                </div>
-              );
-            })}
+      <main id="main" className="flex-grow px-4 py-10">
+        <div className="max-w-xl mx-auto">
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold">{t('green.assessmentTitle')}</h1>
+            <p className="text-sm text-muted-foreground mt-1">{t('green.assessmentSubtitle')}</p>
           </div>
-          <p className="text-center text-xs text-muted-foreground">
-            Step {step + 1} of {STEPS.length} · Sector-weighted green score
-          </p>
-        </div>
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={step}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.2 }}
-            className="bg-card border rounded-3xl p-8"
-          >
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-                <StepIcon className="w-5 h-5 text-emerald-600" />
+          <ol className="flex gap-2 mb-6" aria-label={t('green.progress')}>
+            {STEPS.map((s, i) => (
+              <li key={s.id} className={cn('flex-1 h-1.5 rounded-full', i <= step ? 'bg-primary' : 'bg-muted')} aria-current={i === step ? 'step' : undefined}>
+                <span className="sr-only">{t(`green.step.${s.id}`)}</span>
+              </li>
+            ))}
+          </ol>
+          {query.isLoading ? <LoadingState /> : query.isError ? <ErrorState onRetry={() => query.refetch()} /> : (
+            <div className="bg-card border rounded-3xl p-6 sm:p-8 space-y-5">
+              <div className="flex items-center gap-3">
+                <span className="w-11 h-11 rounded-full bg-primary/15 text-primary flex items-center justify-center" aria-hidden><StepIcon className="w-5 h-5" /></span>
+                <h2 className="text-lg font-semibold">{t(`green.step.${STEPS[step].id}`)}</h2>
               </div>
-              <div>
-                <h2 className="text-lg font-bold">{STEPS[step].label}</h2>
-                <p className="text-xs text-muted-foreground">
-                  {step === 0 && "Solar, renewables, equipment, and electricity use"}
-                  {step === 1 && "Water source, recycling, and monthly consumption"}
-                  {step === 2 && "Commute, EV charging, deliveries, and routing"}
-                  {step === 3 && "ISO, green building, audits, and reporting"}
-                </p>
+
+              {step === 0 && (<>
+                <Toggle label={t('green.q.solar')} sub={t('green.q.solarSub')} value={form.solar_panels} onChange={(v) => set('solar_panels', v)} />
+                <Chips label={t('green.q.equipment')} options={EQUIPMENT} value={form.energy_efficient_equipment} onChange={(v) => set('energy_efficient_equipment', v)} prefix="green.equipment" />
+                <NumberField label={t('green.q.electricity')} value={form.monthly_electricity_consumption} onChange={(v) => set('monthly_electricity_consumption', v)} suffix="kWh" help={t('green.q.electricityHelp')} />
+                <NumberField label={t('green.q.renewable')} value={form.renewable_percentage} onChange={(v) => set('renewable_percentage', v)} suffix="%" max={100} maxDecimals={0} />
+                <Toggle label={t('green.q.energyMonitoring')} value={form.energy_monitoring} onChange={(v) => set('energy_monitoring', v)} />
+              </>)}
+              {step === 1 && (<>
+                <Choice label={t('green.q.waterSource')} options={WATER} value={form.water_source} onChange={(v) => set('water_source', v)} prefix="green.water" />
+                <NumberField label={t('green.q.waterUse')} value={form.monthly_water_consumption} onChange={(v) => set('monthly_water_consumption', v)} suffix="L" />
+                <Toggle label={t('green.q.recycling')} value={form.water_recycling} onChange={(v) => set('water_recycling', v)} />
+                <Toggle label={t('green.q.waterMonitoring')} value={form.water_monitoring} onChange={(v) => set('water_monitoring', v)} />
+              </>)}
+              {step === 2 && (<>
+                <Choice label={t('green.q.commute')} options={COMMUTE} value={form.employee_commute} onChange={(v) => set('employee_commute', v)} prefix="green.commute" />
+                <Chips label={t('green.q.delivery')} options={DELIVERY} value={form.delivery_methods} onChange={(v) => set('delivery_methods', v)} prefix="green.delivery" />
+                <Toggle label={t('green.q.ev')} value={form.ev_charging} onChange={(v) => set('ev_charging', v)} />
+                <Toggle label={t('green.q.routes')} value={form.route_optimization} onChange={(v) => set('route_optimization', v)} />
+              </>)}
+              {step === 3 && (<>
+                {(['iso14001', 'green_building', 'local_green_awards', 'environmental_audits', 'sustainability_report'] as const).map((k) => (
+                  <Toggle key={k} label={t(`green.q.${k}`)} value={form[k]} onChange={(v) => set(k, v)} />
+                ))}
+                <p className="text-xs text-muted-foreground">{t('green.scoreNote')}</p>
+              </>)}
+
+              <div className="flex items-center justify-between pt-2">
+                <Button variant="ghost" className="gap-2" onClick={() => (step > 0 ? setStep(step - 1) : navigate('/dashboard'))}>
+                  <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden />{t('ui.back')}
+                </Button>
+                {step < STEPS.length - 1 ? (
+                  <Button className="gap-2" onClick={() => setStep(step + 1)}>{t('ui.continue')}<ArrowRight className="w-4 h-4 rtl-flip" aria-hidden /></Button>
+                ) : (
+                  <Button className="gap-2" onClick={submit} disabled={saving}>{saving && <Loader2 className="w-4 h-4 animate-spin" />}{t('green.submit')}</Button>
+                )}
               </div>
             </div>
-
-            {step === 0 && (
-              <div className="space-y-5">
-                <ToggleCard
-                  label="Solar panels installed"
-                  sub="On-site solar generation for the business"
-                  value={form.solar_panels}
-                  onChange={(v) => set("solar_panels", v)}
-                />
-                <ToggleCard
-                  label="Energy consumption monitoring"
-                  sub="Smart meters or monthly tracking"
-                  value={form.energy_monitoring}
-                  onChange={(v) => set("energy_monitoring", v)}
-                />
-                <ChipMulti
-                  label="Energy-efficient equipment"
-                  options={EQUIPMENT_OPTIONS}
-                  value={form.energy_efficient_equipment}
-                  onChange={(v) => set("energy_efficient_equipment", v)}
-                />
-                <div className="space-y-2">
-                  <Label>Renewable energy share (%)</Label>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={100}
-                    value={rawRenewable}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setRawRenewable(raw);
-                      if (raw !== "" && raw !== "-") {
-                        set("renewable_percentage", Math.min(100, Math.max(0, Number(raw) || 0)));
-                      }
-                    }}
-                    onBlur={() => {
-                      // Normalise on blur: empty → 0
-                      const n = Math.min(100, Math.max(0, Number(rawRenewable) || 0));
-                      set("renewable_percentage", n);
-                      setRawRenewable(String(n));
-                    }}
-                    placeholder="0"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Monthly electricity consumption (kWh)</Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={form.monthly_electricity_consumption}
-                    onChange={(e) =>
-                      set("monthly_electricity_consumption", Math.max(0, Number(e.target.value) || 0))
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {step === 1 && (
-              <div className="space-y-5">
-                <RadioGroup
-                  label="Primary water source"
-                  value={form.water_source}
-                  onChange={(v) => set("water_source", v)}
-                  options={[
-                    { value: "municipal", label: "Municipal network" },
-                    { value: "well", label: "Private well" },
-                    { value: "rain", label: "Rainwater harvesting" },
-                    { value: "recycled", label: "Recycled / greywater" },
-                  ]}
-                />
-                <ToggleCard
-                  label="Water recycling or reuse"
-                  value={form.water_recycling}
-                  onChange={(v) => set("water_recycling", v)}
-                />
-                <ToggleCard
-                  label="Water usage monitoring"
-                  value={form.water_monitoring}
-                  onChange={(v) => set("water_monitoring", v)}
-                />
-                <div className="space-y-2">
-                  <Label>Monthly water consumption (liters)</Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={form.monthly_water_consumption}
-                    onChange={(e) =>
-                      set("monthly_water_consumption", Math.max(0, Number(e.target.value) || 0))
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {step === 2 && (
-              <div className="space-y-5">
-                <RadioGroup
-                  label="Typical employee commute"
-                  value={form.employee_commute}
-                  onChange={(v) => set("employee_commute", v)}
-                  options={[
-                    { value: "public_transit", label: "Public transit" },
-                    { value: "personal_car", label: "Personal car" },
-                    { value: "carpool", label: "Carpool / shared" },
-                    { value: "walk_bike", label: "Walk / bike" },
-                    { value: "remote", label: "Mostly remote / WFH" },
-                  ]}
-                />
-                <ToggleCard
-                  label="EV charging available"
-                  value={form.ev_charging}
-                  onChange={(v) => set("ev_charging", v)}
-                />
-                <ToggleCard
-                  label="Route optimization for deliveries"
-                  value={form.route_optimization}
-                  onChange={(v) => set("route_optimization", v)}
-                />
-                <ChipMulti
-                  label="Delivery methods used"
-                  options={DELIVERY_OPTIONS}
-                  value={form.delivery_methods}
-                  onChange={(v) => set("delivery_methods", v)}
-                />
-              </div>
-            )}
-
-            {step === 3 && (
-              <div className="space-y-3">
-                <ToggleCard
-                  label="ISO 14001 certified"
-                  value={form.iso14001}
-                  onChange={(v) => set("iso14001", v)}
-                />
-                <ToggleCard
-                  label="Green building certification"
-                  value={form.green_building}
-                  onChange={(v) => set("green_building", v)}
-                />
-                <ToggleCard
-                  label="Local green awards"
-                  value={form.local_green_awards}
-                  onChange={(v) => set("local_green_awards", v)}
-                />
-                <ToggleCard
-                  label="Environmental audits"
-                  value={form.environmental_audits}
-                  onChange={(v) => set("environmental_audits", v)}
-                />
-                <ToggleCard
-                  label="Published sustainability report"
-                  value={form.sustainability_report}
-                  onChange={(v) => set("sustainability_report", v)}
-                />
-              </div>
-            )}
-
-            {!canAdvance && (
-              <p className="text-xs text-amber-600 flex items-center gap-1.5 mt-4">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                Please complete the required fields before continuing.
-              </p>
-            )}
-
-            {error && isLastStep && (
-              <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-600 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                {error}
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
-
-        <div className="flex items-center justify-between mt-6">
-          <Button
-            variant="ghost"
-            className="rounded-full gap-1.5"
-            onClick={() => (step > 0 ? setStep((s) => s - 1) : navigate("/dashboard"))}
-            disabled={submitting}
-          >
-            <ChevronLeft className="w-4 h-4" />
-            {step === 0 ? "Cancel" : "Back"}
-          </Button>
-
-          <Button
-            className="rounded-full gap-1.5 min-w-32"
-            onClick={handleNext}
-            disabled={!canAdvance || submitting}
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Submitting…
-              </>
-            ) : isLastStep ? (
-              <>
-                <CheckCircle2 className="w-4 h-4" /> Submit
-              </>
-            ) : (
-              <>
-                Next <ChevronRight className="w-4 h-4" />
-              </>
-            )}
-          </Button>
+          )}
         </div>
       </main>
     </div>

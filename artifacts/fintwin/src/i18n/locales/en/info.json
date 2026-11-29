@@ -1,0 +1,151 @@
+{
+  "info": {
+    "placeholderTitle": "Placeholder legal text",
+    "placeholderBody": "This page is a placeholder until the final legal text is approved. It describes how the app works today but is not a binding legal document.",
+    "version": "Version",
+    "howItWorks": {
+      "title": "How FinTwin works",
+      "intro": "FinTwin turns your business numbers into a financial digital twin that shows how ready you are for formal financing.",
+      "sections": [
+        {
+          "title": "Create your account",
+          "body": "Sign up with your email and a password (at least 8 characters), or try the demo business with “Continue with Sanad for Enterprises (demo)”."
+        },
+        {
+          "title": "Tell us about your business",
+          "body": "Registered businesses can be looked up in the commercial registry (demo). Everyone else enters the details manually. We classify your business as Micro, Small or Medium using Jordan's MSME framework."
+        },
+        {
+          "title": "Connect data or enter your numbers",
+          "body": "Connect open banking, JoFotara or a POS terminal (all demo connections), upload receipts and statements, or simply type your monthly sales and costs. If you're not sure of your sales, “Help me estimate” works it out from your orders and prices."
+        },
+        {
+          "title": "See your dashboard",
+          "body": "Your Credit readiness score, Green score, what's left over each month and how many months your cash lasts — each with a “Why?” that shows the inputs and the rule."
+        },
+        {
+          "title": "Try what-if scenarios",
+          "body": "Simulate hiring, a drop in sales or a rent increase (free), and late payments, a new loan, equipment purchases or a seasonal slowdown (Premium)."
+        },
+        {
+          "title": "Check loan eligibility and apply (demo)",
+          "body": "See which requirements you meet for the green loan (Jordan Kuwait Bank) and the MSME loan (Cairo Amman Bank), fix what's missing, and submit a demo application. Demo submissions are not sent to any bank."
+        }
+      ]
+    },
+    "security": {
+      "title": "Data security",
+      "intro": "Only statements that are true for this app are listed here.",
+      "sections": [
+        {
+          "title": "Your password",
+          "body": "Your FinTwin password is stored only as a bcrypt hash. FinTwin never asks for your bank, Sanad for Enterprises or other third-party passwords, and never asks for your national ID."
+        },
+        {
+          "title": "Your session",
+          "body": "After you log in, your session is kept in an httpOnly cookie that page scripts cannot read. Sessions are stored on the server."
+        },
+        {
+          "title": "Your data stays yours",
+          "body": "Every request only reads or changes your own records — the server takes your identity from your session, never from the request."
+        },
+        {
+          "title": "Consent first",
+          "body": "Each data source asks for your consent before it connects. Consents are recorded with their version and time, and you can revoke them in your profile. Revoking removes that source's data."
+        },
+        {
+          "title": "Read-only, simulated connections",
+          "body": "Open banking, JoFotara, POS, the commercial registry, Sanad for Enterprises and document extraction are demo simulations. FinTwin never moves money or changes any account."
+        },
+        {
+          "title": "Delete everything",
+          "body": "You can delete your account from your profile. This deletes your profile, connections, transactions, documents, simulations and applications."
+        }
+      ]
+    },
+    "integrations": {
+      "title": "Supported integrations",
+      "intro": "These integrations are simulated (Demo) in this version. They show how real connections would work.",
+      "items": {
+        "openBanking": {
+          "title": "Open banking",
+          "body": "Choose a bank, pick the accounts in your name, approve read-only access, and import 6 months of transactions and any existing loans."
+        },
+        "jofotara": {
+          "title": "JoFotara e-invoices",
+          "body": "Imports your e-invoices to estimate monthly sales. Needs a registered business."
+        },
+        "pos": {
+          "title": "POS terminal",
+          "body": "Imports card-sales settlements. Needs a registered business."
+        },
+        "documents": {
+          "title": "Digitize receipts",
+          "body": "Upload PDF, JPG or PNG files up to 5 MB. You review every extracted value before anything is used."
+        },
+        "registry": {
+          "title": "Commercial registry",
+          "body": "Looks up your business name, type, capital and registration date from your registration number."
+        },
+        "sanad": {
+          "title": "Sanad for Enterprises sign-in",
+          "body": "A simulated sign-in that opens the demo account. No real credentials are used."
+        }
+      },
+      "sections": []
+    },
+    "terms": {
+      "title": "Terms & Conditions",
+      "intro": "Placeholder terms for the FinTwin prototype.",
+      "sections": [
+        {
+          "title": "About the service",
+          "body": "FinTwin is a prototype that helps micro, small and medium businesses understand their financing readiness. [Placeholder — final legal text to be provided.]"
+        },
+        {
+          "title": "Simulations are not advice",
+          "body": "Simulations and scores are based on the information you provide and the assumptions shown. They are not financial advice and do not oblige you to take any action. Results may differ in reality."
+        },
+        {
+          "title": "Demo features",
+          "body": "Connections, extraction, payments and loan submissions are demonstrations. Demo loan submissions are not sent to any bank."
+        },
+        {
+          "title": "Your responsibilities",
+          "body": "[Placeholder — final legal text to be provided.]"
+        },
+        {
+          "title": "Liability, changes and governing law",
+          "body": "[Placeholder — final legal text to be provided.]"
+        }
+      ]
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "intro": "Placeholder privacy policy for the FinTwin prototype.",
+      "sections": [
+        {
+          "title": "What we store",
+          "body": "Your email, name, language, a hash of your password, the business details and monthly numbers you enter or confirm, data imported from the sources you connect, uploaded documents, your consents, simulations and demo applications."
+        },
+        {
+          "title": "Why we use it",
+          "body": "Only to build your financial twin: classification, Credit readiness score, Green score, insights, simulations and loan eligibility."
+        },
+        {
+          "title": "Your choices",
+          "body": "You can edit your information, revoke any consent, disconnect sources, remove documents and delete your account at any time from your profile."
+        },
+        {
+          "title": "Sharing, retention and contact",
+          "body": "[Placeholder — final legal text to be provided.]"
+        }
+      ]
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you're looking for doesn't exist or has moved.",
+    "home": "Go to home"
+  }
+}

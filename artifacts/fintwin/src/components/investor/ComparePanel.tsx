@@ -1,6 +1,11 @@
-import { motion, AnimatePresence } from "framer-motion";
+import type { ReactNode } from "react";
+import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { X, ShieldCheck, BarChart3 } from "lucide-react";
-import type { InvestorProfile } from "@/data/investorMockData";
+import { formatNumber } from "@/lib/format";
+import { DemoBadge } from "@/components/common/DemoBadge";
+import { loc, formatFundingRange, type InvestorProfile } from "@/data/investorMockData";
+import { TypeBadge } from "@/components/investor/InvestorProfileCard";
 
 interface Props {
   profiles: InvestorProfile[];
@@ -8,115 +13,122 @@ interface Props {
   onClear: () => void;
 }
 
-function Cell({ value, best }: { value: string | number | boolean; best?: boolean }) {
-  const display =
-    typeof value === "boolean"
-      ? (value ? "✓ Verified" : "— Not verified")
-      : value;
-  return (
-    <div className={`px-3 py-2.5 text-sm border-b text-center ${
-      best ? "text-primary font-bold" : ""
-    } ${typeof value === "boolean" && value ? "text-emerald-600 font-medium" : ""}`}>
-      {String(display)}
-    </div>
-  );
-}
-
-const ROWS: { label: string; key: keyof InvestorProfile; numeric?: boolean }[] = [
-  { label: "Sector",              key: "sector" },
-  { label: "City",                key: "city" },
-  { label: "Classification",      key: "classification" },
-  { label: "Funding Goal",        key: "fundingGoal" },
-  { label: "Funding Range",       key: "fundingRange" },
-  { label: "FinTwin Score",       key: "fintwinScore",         numeric: true },
-  { label: "Financial Health",    key: "financialHealthScore", numeric: true },
-  { label: "Green Score",         key: "greenScore",           numeric: true },
-  { label: "Growth Readiness",    key: "growthReadinessScore", numeric: true },
-  { label: "Overall Ranking",     key: "ranking",              numeric: true },
-  { label: "Verification Status", key: "verified" },
-];
+type Row = {
+  id: string;
+  /** Numeric value used to highlight the best column (numeric rows only). */
+  num?: (p: InvestorProfile) => number;
+  render: (p: InvestorProfile) => ReactNode;
+};
 
 export function ComparePanel({ profiles, onRemove, onClear }: Props) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   if (profiles.length === 0) return null;
 
   const cols = profiles.length;
 
-  return (
-    <AnimatePresence>
-      <motion.div
-        key="compare"
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 40 }}
-        className="fixed bottom-0 inset-x-0 z-40 bg-background border-t shadow-2xl"
-        style={{ maxHeight: "75vh" }}
-      >
-        {/* Sticky header */}
-        <div className="sticky top-0 bg-background z-10 flex items-center justify-between px-4 py-3 border-b">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-primary" />
-            <span className="font-semibold text-sm">Compare Profiles</span>
-            <span className="text-xs text-muted-foreground">({cols}/3 selected)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onClear}
-              className="text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg hover:bg-muted transition-colors"
-            >
-              Clear all
-            </button>
-          </div>
-        </div>
+  const ROWS: Row[] = [
+    { id: "sector",         render: (p) => t(`investor.sectors.${p.sector}`) },
+    { id: "city",           render: (p) => t(`investor.cities.${p.city}`) },
+    { id: "classification", render: (p) => t(`investor.classes.${p.classification}`) },
+    { id: "fundingGoal",    render: (p) => loc(p.fundingGoal, lang) },
+    { id: "fundingRange",   render: (p) => formatFundingRange(p) },
+    { id: "fintwin",   num: (p) => p.fintwinScore,         render: (p) => formatNumber(p.fintwinScore) },
+    { id: "financial", num: (p) => p.financialHealthScore, render: (p) => formatNumber(p.financialHealthScore) },
+    { id: "green",     num: (p) => p.greenScore,           render: (p) => formatNumber(p.greenScore) },
+    { id: "growth",    num: (p) => p.growthReadinessScore, render: (p) => formatNumber(p.growthReadinessScore) },
+    { id: "ranking",   num: (p) => p.ranking,              render: (p) => formatNumber(p.ranking, 1) },
+    {
+      id: "verification",
+      render: (p) =>
+        p.verified ? (
+          <span className="text-emerald-700 dark:text-emerald-400 font-medium">✓ {t("investor.verified")}</span>
+        ) : (
+          <span className="text-muted-foreground">— {t("investor.notVerified")}</span>
+        ),
+    },
+  ];
 
-        <div className="overflow-auto" style={{ maxHeight: "calc(75vh - 3rem)" }}>
-          <div className={`grid min-w-[600px]`} style={{ gridTemplateColumns: `10rem repeat(${cols}, 1fr)` }}>
-            {/* Profile headers */}
-            <div className="border-b border-r py-3 px-3 bg-muted/30" />
+  return (
+    <motion.section
+      key="compare"
+      aria-label={t("investor.compare.regionLabel")}
+      initial={{ opacity: 0, y: 40 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="fixed bottom-0 inset-x-0 z-40 bg-background text-foreground border-t shadow-2xl"
+      style={{ maxHeight: "75vh" }}
+    >
+      {/* Header */}
+      <div className="sticky top-0 bg-background z-10 flex items-center justify-between gap-2 px-4 py-3 border-b">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          <BarChart3 className="w-4 h-4 text-primary shrink-0" aria-hidden />
+          <h2 className="font-semibold text-sm">{t("investor.compare.title")}</h2>
+          <DemoBadge />
+          <span className="text-xs text-muted-foreground">{t("investor.compare.selected", { count: cols })}</span>
+        </div>
+        <button
+          type="button"
+          onClick={onClear}
+          className="shrink-0 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t("investor.compare.clearAll")}
+        </button>
+      </div>
+
+      <div className="overflow-auto" style={{ maxHeight: "calc(75vh - 3.25rem)" }}>
+        <div
+          role="table"
+          className="grid"
+          style={{ gridTemplateColumns: `minmax(7.5rem, 10rem) repeat(${cols}, minmax(9rem, 1fr))` }}
+        >
+          {/* Profile headers */}
+          <div role="row" className="contents">
+            <div role="columnheader" className="border-b border-e py-3 px-3 bg-muted/30" />
             {profiles.map((p) => (
-              <div key={p.id} className="border-b border-r py-3 px-3 bg-muted/30 text-center">
-                <div className="flex items-center justify-center gap-1.5 mb-0.5">
-                  <span className="text-xs font-bold truncate">{p.name}</span>
-                  {p.verified && <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />}
+              <div key={p.id} role="columnheader" className="border-b border-e py-3 px-3 bg-muted/30 text-center">
+                <div className="flex items-center justify-center gap-1.5 mb-1">
+                  <span className="text-xs font-bold truncate" dir="auto">{p.name}</span>
+                  {p.verified && <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden />}
                   <button
+                    type="button"
                     onClick={() => onRemove(p.id)}
-                    className="text-muted-foreground hover:text-destructive ml-1 shrink-0"
+                    aria-label={t("investor.compare.remove", { name: p.name })}
+                    title={t("investor.compare.remove", { name: p.name })}
+                    className="text-muted-foreground hover:text-destructive ms-1 shrink-0 rounded p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3.5 h-3.5" aria-hidden />
                   </button>
                 </div>
-                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
-                  p.type === "enterprise" ? "bg-blue-500/10 text-blue-600" : "bg-purple-500/10 text-purple-600"
-                }`}>
-                  {p.type === "enterprise" ? "Enterprise" : "Individual"}
-                </span>
+                <TypeBadge type={p.type} />
               </div>
             ))}
-
-            {/* Data rows */}
-            {ROWS.map(({ label, key, numeric }) => {
-              const vals = profiles.map((p) => p[key] as number | string | boolean);
-              const max = numeric
-                ? Math.max(...(vals as number[]))
-                : null;
-
-              return (
-                <>
-                  <div key={`label-${label}`} className="border-b border-r px-3 py-2.5 text-xs font-medium text-muted-foreground bg-muted/20 flex items-center">
-                    {label}
-                  </div>
-                  {profiles.map((p, i) => (
-                    <Cell
-                      key={`${label}-${p.id}`}
-                      value={p[key] as string | number | boolean}
-                      best={numeric ? (vals[i] as number) === max : false}
-                    />
-                  ))}
-                </>
-              );
-            })}
           </div>
+
+          {/* Data rows */}
+          {ROWS.map((row) => {
+            const max = row.num ? Math.max(...profiles.map(row.num)) : null;
+            return (
+              <div key={row.id} role="row" className="contents">
+                  <div role="rowheader" className="border-b border-e px-3 py-2.5 text-xs font-medium text-muted-foreground bg-muted/20 flex items-center">
+                    {t(`investor.compare.rows.${row.id}`)}
+                  </div>
+                  {profiles.map((p) => {
+                    const best = row.num && cols > 1 ? row.num(p) === max : false;
+                    return (
+                      <div
+                        key={`${row.id}-${p.id}`}
+                        role="cell"
+                        className={`px-3 py-2.5 text-sm border-b border-e text-center ${best ? "text-primary font-bold" : ""}`}
+                      >
+                        {row.render(p)}
+                      </div>
+                    );
+                  })}
+              </div>
+            );
+          })}
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </motion.section>
   );
 }
