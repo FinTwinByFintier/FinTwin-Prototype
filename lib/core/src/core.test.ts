@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   determineCategory, estimateSales, monthlyBreakdown, runway, reviewWarnings, creditScore, greenScore,
   simulate, evaluateEligibility, EMPTY_PROFILE, EMPTY_DATA_CONTEXT, type ProfileData, type DataContext,
-  registryLookup, demoAccounts, demoTransactions, nextMonths, buildInsights, yearsSince, isPremiumScenario,
-  profileScores, demoExtraction, cashPath, fmtParams,
+  registryLookup, demoAccounts, demoTransactions, nextMonths, buildInsights, yearsSince, isProScenario,
+  profileScores, demoExtraction, cashPath, fmtParams, PLANS, PRO_SCENARIOS, planForSize, subscribablePlans, entitlements,
+  settleRenewal, addMonths, luhnValid, cardBrand, formatCardNumber, expiryValid, isDemoTestCard,
 } from './index';
 
 const profile = (o: Partial<ProfileData> = {}): ProfileData => ({
@@ -112,14 +113,14 @@ test('late payments recovered next month', () => {
   const r = simulate('late_payments', { latePct: 30, lateDays: 90 }, profile(), ctx());
   assert.equal(r.projection[0].income + r.projection[1].income, 2 * 6000);
 });
-test('premium scenarios', () => {
-  assert.equal(isPremiumScenario('hire'), false);
-  assert.equal(isPremiumScenario('new_loan'), true);
-  assert.equal(isPremiumScenario('seasonal'), true);
+test('Pro scenarios', () => {
+  assert.equal(isProScenario('hire'), false);
+  assert.equal(isProScenario('new_loan'), true);
+  assert.equal(isProScenario('seasonal'), true);
 });
 test('solar equipment raises green score and gives a payback', () => {
-  const r = simulate('equipment', { equipmentCost: 3000, equipmentType: 'solar' }, profile({ utilities: 200 }), ctx());
-  assert.equal(r.after.greenScore - r.before.greenScore, 8);
+  const r = simulate('equipment', { equipmentCost: 3000, equipmentType: 'solar' }, profile({ utilities: 200 }), ctx({ greenAssessmentDone: true }));
+  assert.equal(r.after.greenScore! - r.before.greenScore!, 8);
   const pay = r.insights.find((i) => i.id === 'solar_payback');
   assert.equal(pay?.params?.months, 100); // 3000 / (200 × 15%)
 });
@@ -228,4 +229,113 @@ test('revenue drop: short dip covered, long dip runs out during the projection',
 
 test('month params are shown as month names', () => {
   assert.equal(fmtParams({ month: '2026-12' }, (k) => (k === 'month.m12' ? 'Dec' : k)).month, 'Dec 2026');
+});
+
+/* ── Green score only after the green assessment ── */
+test('green score is hidden in simulations, insights and loans until the assessment is done', () => {
+  const p = profile({ utilities: 200, sector: 'Agriculture' });
+  const sim = simulate('equipment', { equipmentCost: 3000, equipmentType: 'solar' }, p, ctx());
+  assert.equal(sim.before.greenScore, null);
+  assert.equal(sim.after.greenScore, null);
+  assert.ok(!sim.insights.some((i) => i.id === 'green_unlocked'));
+  assert.ok(!buildInsights(p, ctx()).some((i) => i.id.startsWith('green')));
+  assert.ok(buildInsights(p, ctx({ greenAssessmentDone: true })).some((i) => i.id.startsWith('green')));
+  const e = evaluateEligibility({ productId: 'jkb-green', amount: 5000, termMonths: 12, purpose: 'renewable_energy' }, p, ctx(), { credit: 60, green: null });
+  const g = e.criteria.find((c) => c.id === 'greenScore')!;
+  assert.equal(g.verdict, 'fail');
+  assert.equal(g.actual.key, 'loans.value.assessmentMissing');
+  assert.equal(g.fix?.href, '/green-assessment');
+  assert.equal(e.greenScore, null);
+});
+
+/* ── Plans and entitlements ── */
+const NOW = new Date('2026-11-29T10:00:00Z');
+const later = new Date('2026-12-15T00:00:00Z');
+const earlier = new Date('2026-11-01T00:00:00Z');
+const noUse = { proSimulations: 0, statementSets: 0 };
+
+test('plan follows the size class; micro is free and never charged', () => {
+  assert.equal(planForSize('micro'), 'micro');
+  assert.equal(planForSize(null), 'micro');
+  assert.equal(planForSize('small'), 'small');
+  assert.equal(planForSize('medium'), 'medium');
+  assert.deepEqual(subscribablePlans('micro'), ['small']);
+  assert.deepEqual(subscribablePlans('medium'), ['medium']);
+  const e = entitlements({ plan: 'micro', status: 'none', renewalDate: null, sizeCategory: 'micro' }, { proSimulations: 0, statementSets: 9 }, NOW);
+  assert.equal(e.plan, 'micro');
+  assert.equal(e.statements.mode, 'free');
+  assert.equal(e.statements.priceJod, 0);
+  assert.equal(e.pro.mode, 'subscribe');
+  assert.equal(e.pro.priceJod, 0);
+});
+
+test('subscribed Small: 10 Pro simulations and 1 statement set included, then pay as you go', () => {
+  const s = { plan: 'small' as const, status: 'active' as const, renewalDate: later, sizeCategory: 'small' as const };
+  let e = entitlements(s, { proSimulations: 7, statementSets: 0 }, NOW);
+  assert.equal(e.pro.mode, 'included');
+  assert.equal(e.pro.left, 3);
+  assert.equal(e.statements.left, 1);
+  e = entitlements(s, { proSimulations: 10, statementSets: 1 }, NOW);
+  assert.equal(e.pro.mode, 'paid');
+  assert.equal(e.pro.priceJod, 3);
+  assert.equal(e.statements.mode, 'paid');
+  assert.equal(e.statements.priceJod, 5);
+  assert.equal(PLANS.small.monthlyJod, 9);
+  assert.equal(PLANS.medium.monthlyJod, 25);
+  assert.equal(entitlements({ ...s, plan: 'medium', sizeCategory: 'medium' }, noUse, NOW).pro.left, 30);
+  assert.equal(entitlements({ ...s, plan: 'medium', sizeCategory: 'medium' }, noUse, NOW).statements.left, 2);
+});
+
+test('unsubscribed Small / Medium pay as they go with nothing included', () => {
+  const e = entitlements({ plan: 'small', status: 'none', renewalDate: null, sizeCategory: 'small' }, noUse, NOW);
+  assert.equal(e.subscribed, false);
+  assert.equal(e.pro.mode, 'paid');
+  assert.equal(e.pro.included, 0);
+  assert.equal(e.statements.mode, 'paid');
+});
+
+test('a micro business subscribed to Small gets Pro scenarios', () => {
+  const e = entitlements({ plan: 'small', status: 'active', renewalDate: later, sizeCategory: 'micro' }, noUse, NOW);
+  assert.equal(e.plan, 'small');
+  assert.equal(e.pro.mode, 'included');
+  assert.equal(e.nextPlan, 'small');
+});
+
+test('cancelled stays active until the renewal date, then ends', () => {
+  const c = { plan: 'small' as const, status: 'cancelled' as const, renewalDate: later, sizeCategory: 'small' as const };
+  assert.equal(entitlements(c, noUse, NOW).subscribed, true);
+  assert.equal(entitlements(c, noUse, NOW).nextPlan, null);
+  assert.equal(entitlements({ ...c, renewalDate: earlier }, noUse, NOW).subscribed, false);
+  const out = settleRenewal({ ...c, renewalDate: earlier }, NOW);
+  assert.equal(out.status, 'none');
+  assert.equal(out.renewals.length, 0);
+});
+
+test('renewal moves to the new size-class plan; a size change waits for the renewal', () => {
+  const s = { plan: 'small' as const, status: 'active' as const, renewalDate: later, sizeCategory: 'medium' as const };
+  assert.equal(entitlements(s, noUse, NOW).plan, 'small'); // until renewal
+  assert.equal(entitlements(s, noUse, NOW).nextPlan, 'medium');
+  const due = settleRenewal({ ...s, renewalDate: earlier }, NOW);
+  assert.equal(due.plan, 'medium');
+  assert.equal(due.renewals.length, 1);
+  assert.equal(due.renewalDate?.toISOString(), '2026-12-01T00:00:00.000Z');
+  assert.equal(settleRenewal({ ...s, renewalDate: earlier }, NOW, false).status, 'none'); // no card to charge
+});
+
+test('addMonths clamps to the month length', () => {
+  assert.equal(addMonths(new Date('2026-01-31T00:00:00Z'), 1).toISOString().slice(0, 10), '2026-02-28');
+  assert.equal(addMonths(new Date('2026-12-15T00:00:00Z'), 1).toISOString().slice(0, 10), '2027-01-15');
+});
+
+test('demo card checks: Luhn, brand, expiry', () => {
+  assert.equal(luhnValid('4242 4242 4242 4242'), true);
+  assert.equal(luhnValid('4242 4242 4242 4241'), false);
+  assert.equal(cardBrand('4242424242424242'), 'visa');
+  assert.equal(cardBrand('5555555555554444'), 'mastercard');
+  assert.equal(formatCardNumber('4242424242424242'), '4242 4242 4242 4242');
+  assert.equal(expiryValid(11, 26, NOW), true); // November 2026 has not ended
+  assert.equal(expiryValid(10, 26, NOW), false);
+  assert.equal(expiryValid(13, 27, NOW), false);
+  assert.equal(isDemoTestCard('4242-4242-4242-4242'), true);
+  assert.deepEqual(PRO_SCENARIOS, ['late_payments', 'new_loan', 'equipment', 'seasonal']);
 });

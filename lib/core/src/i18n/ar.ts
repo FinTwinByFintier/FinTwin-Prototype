@@ -193,12 +193,14 @@ export const coreAr: DeepString<typeof coreEn> = {
       twoYearsOrStatements: 'سنتان فأكثر أو قوائم مالية', declared: 'مصرّح به ({{type}})', notDeclared: 'غير مصرّح', money: '{{n}} أ.د',
       maxMoney: 'حتى {{n}} أ.د', maxMonths: 'حتى {{n}} شهرًا', dti: '{{n}}% من المبيعات', below: 'أقل من {{n}}%', sources: '{{n}} مصادر',
       atLeastSources: '{{n}} على الأقل', percent: '{{n}}%', atLeastPercent: '{{n}}% على الأقل',
+      assessmentMissing: 'أكمل التقييم الأخضر',
     },
     fix: {
       choosePurpose: 'اختر غرضًا أخضر', greenScore: 'اعرف ما يرفع مؤشرك الأخضر', addRegistration: 'أضف رقم السجل التجاري',
       connectBank: 'اربط الخدمات المصرفية المفتوحة أو ارفع كشوف الحساب', uploadFinancials: 'ارفع القوائم المالية', declareCollateral: 'صرّح عن الضمان',
       changeAmount: 'غيّر المبلغ', changeTerm: 'غيّر المدة', reduceDebt: 'جرّب أثر قروضك', connectSources: 'اربط مصادر البيانات',
       completeForm: 'أكمل نموذج الطلب',
+      completeGreenAssessment: 'أكمل التقييم الأخضر',
     },
     purpose: {
       renewable_energy: 'طاقة متجددة', energy_efficiency: 'كفاءة الطاقة', water_wastewater: 'المياه والصرف الصحي', green_mobility: 'تنقل أخضر',
@@ -215,6 +217,19 @@ export const coreAr: DeepString<typeof coreEn> = {
     merchant: 'التاجر', amount: 'المبلغ', date: 'التاريخ', registrationNumber: 'رقم السجل', capital: 'رأس المال',
     registrationDate: 'تاريخ التسجيل', annualRevenue: 'الإيرادات السنوية', annualExpenses: 'المصاريف السنوية',
     type: { bank_statement: 'كشف حساب بنكي', receipt: 'إيصال', registration_certificate: 'شهادة تسجيل', financial_statement: 'قوائم مالية' },
+  },
+  billing: {
+    plan: { micro: 'متناهية الصغر (مجانية)', small: 'صغيرة', medium: 'متوسطة' },
+    service: {
+      subscription: 'اشتراك · {{plan}}', simulation: 'محاكاة إضافية · {{scenario}}', statements: 'قوائم مالية',
+    },
+    status: { paid: 'مدفوع', failed: 'فشل', pending: 'قيد الانتظار' },
+    csv: { date: 'التاريخ', service: 'الخدمة', quantity: 'الكمية', amount: 'المبلغ (د.أ)', status: 'حالة الدفع', reference: 'الرقم المرجعي', card: 'البطاقة' },
+    receipt: {
+      title: 'إيصال FinTwin', reference: 'الرقم المرجعي', date: 'التاريخ', item: 'البند', quantity: 'الكمية', amount: 'المبلغ', card: 'البطاقة',
+      status: 'حالة الدفع', period: 'المدة', monthly: 'شهري', oneOff: 'مرة واحدة',
+      demo: 'تجريبي — لم يتم تحصيل أي مبلغ. هذا الإيصال لأغراض العرض فقط.',
+    },
   },
   month: { m01: 'كانون الثاني', m02: 'شباط', m03: 'آذار', m04: 'نيسان', m05: 'أيار', m06: 'حزيران', m07: 'تموز', m08: 'آب', m09: 'أيلول', m10: 'تشرين الأول', m11: 'تشرين الثاني', m12: 'كانون الأول' },
 };

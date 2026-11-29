@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, LogOut, Menu, Moon, RotateCcw, Sun, User as UserIcon, FileEdit, X } from 'lucide-react';
+import { ChevronDown, CreditCard, Crown, LogOut, Menu, Moon, RotateCcw, Sun, User as UserIcon, FileEdit, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -63,6 +63,12 @@ export function Navbar() {
     } finally {
       setResetting(false);
     }
+  };
+
+  // Profile → Billing & usage tab. The Profile page follows hash changes, so signal one.
+  const openBilling = () => {
+    setLocation('/profile#billing');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
   };
 
   const langLabel = lang === 'en' ? 'عربي' : 'English';
@@ -131,6 +137,8 @@ export function Navbar() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setLocation('/profile')}><UserIcon className="w-4 h-4 me-2" />{t('nav.profile')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setLocation('/onboarding/review')}><FileEdit className="w-4 h-4 me-2" />{t('nav.editFinancial')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={openBilling}><CreditCard className="w-4 h-4 me-2" />{t('nav.billing')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setLocation('/plans')}><Crown className="w-4 h-4 me-2" />{t('nav.plans')}</DropdownMenuItem>
                 {user.isDemo && (
                   <DropdownMenuItem onSelect={() => setConfirmReset(true)}><RotateCcw className="w-4 h-4 me-2" />{t('nav.resetDemo')}</DropdownMenuItem>
                 )}

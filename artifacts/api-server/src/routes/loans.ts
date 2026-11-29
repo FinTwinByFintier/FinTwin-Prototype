@@ -14,7 +14,7 @@ async function evaluate(userId: number, req: EligibilityRequest) {
   const p = await getProfile(userId);
   const d = await dataContext(userId);
   const s = profileScores(p, d, monthlyBreakdown(p).leftover);
-  return evaluateEligibility(req, p, d, { credit: s.credit.score, green: s.green.score });
+  return evaluateEligibility(req, p, d, { credit: s.credit.score, green: d.greenAssessmentDone ? s.green.score : null });
 }
 
 router.get('/loan-products', ah(async (req, res) => {

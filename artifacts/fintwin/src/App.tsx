@@ -23,6 +23,7 @@ const Profile = lazy(() => import('@/pages/Profile'));
 const GreenAssessment = lazy(() => import('@/pages/GreenAssessment'));
 const GreenScore = lazy(() => import('@/pages/GreenScore'));
 const InvestorDiscovery = lazy(() => import('@/pages/InvestorDiscovery'));
+const Plans = lazy(() => import('@/pages/Plans'));
 
 /** Scroll to top on route change (keeps Back behaviour natural). */
 function ScrollReset() {
@@ -52,6 +53,7 @@ function Routes() {
         <Route path="/terms">{() => <InfoPage kind="terms" />}</Route>
         <Route path="/privacy">{() => <InfoPage kind="privacy" />}</Route>
         <Route path="/investor-discovery" component={InvestorDiscovery} />
+        <Route path="/plans" component={Plans} />
 
         <Route path="/onboarding">{() => <Protected component={Onboarding} />}</Route>
         <Route path="/onboarding/:step">{() => <Protected component={Onboarding} />}</Route>

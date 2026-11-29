@@ -74,7 +74,8 @@ export interface EligibilityResult {
   submitBlockedReason: Msg | null;
   criteria: Criterion[];
   creditScore: number;
-  greenScore: number;
+  /** null until the green assessment is completed */
+  greenScore: number | null;
   lockedReasons: Msg[];
 }
 
@@ -84,7 +85,7 @@ export function evaluateEligibility(
   req: EligibilityRequest,
   p: ProfileData,
   d: DataContext,
-  scores: { credit: number; green: number },
+  scores: { credit: number; green: number | null },
 ): EligibilityResult {
   const product = LOAN_PRODUCTS.find((x) => x.id === req.productId);
   if (!product) throw new Error(`Unknown product ${req.productId}`);
@@ -114,15 +115,28 @@ export function evaluateEligibility(
       fix: purposeOk ? undefined : { label: { key: 'loans.fix.choosePurpose' }, href: '#purpose' },
       why: { inputs: [{ labelKey: 'why.input.purpose', value: req.purpose ?? '', format: 'text' }], rule: { key: 'why.rule.loans.greenPurpose' } },
     });
-    criteria.push({
-      id: 'greenScore', kind: 'bank',
-      label: { key: 'loans.criteria.greenScore' },
-      actual: { key: 'loans.value.points', params: { n: scores.green } },
-      required: { key: 'loans.value.atLeastPoints', params: { n: GREEN_THRESHOLD } },
-      verdict: scores.green >= GREEN_THRESHOLD ? 'pass' : 'fail',
-      fix: scores.green >= GREEN_THRESHOLD ? undefined : { label: { key: 'loans.fix.greenScore' }, href: '/simulation' },
-      why: { inputs: [{ labelKey: 'score.green.title', value: scores.green, format: 'number', source: 'calculated' }], rule: { key: 'why.rule.loans.greenScore', params: { threshold: GREEN_THRESHOLD } } },
-    });
+    if (scores.green == null) {
+      // No green score until the green assessment is done: ask for the form instead of a number.
+      criteria.push({
+        id: 'greenScore', kind: 'bank',
+        label: { key: 'loans.criteria.greenScore' },
+        actual: { key: 'loans.value.assessmentMissing' },
+        required: { key: 'loans.value.atLeastPoints', params: { n: GREEN_THRESHOLD } },
+        verdict: 'fail',
+        fix: { label: { key: 'loans.fix.completeGreenAssessment' }, href: '/green-assessment' },
+        why: { inputs: [], rule: { key: 'why.rule.loans.greenScore', params: { threshold: GREEN_THRESHOLD } } },
+      });
+    } else {
+      criteria.push({
+        id: 'greenScore', kind: 'bank',
+        label: { key: 'loans.criteria.greenScore' },
+        actual: { key: 'loans.value.points', params: { n: scores.green } },
+        required: { key: 'loans.value.atLeastPoints', params: { n: GREEN_THRESHOLD } },
+        verdict: scores.green >= GREEN_THRESHOLD ? 'pass' : 'fail',
+        fix: scores.green >= GREEN_THRESHOLD ? undefined : { label: { key: 'loans.fix.greenScore' }, href: '/simulation' },
+        why: { inputs: [{ labelKey: 'score.green.title', value: scores.green, format: 'number', source: 'calculated' }], rule: { key: 'why.rule.loans.greenScore', params: { threshold: GREEN_THRESHOLD } } },
+      });
+    }
     criteria.push({
       id: 'registered', kind: 'bank',
       label: { key: 'loans.criteria.registered' },

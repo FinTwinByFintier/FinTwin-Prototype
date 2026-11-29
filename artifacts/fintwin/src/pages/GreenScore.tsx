@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { WhyButton } from '@/components/common/Why';
 import { Term } from '@/components/common/Term';
 import { LoadingState, ErrorState } from '@/components/common/QueryState';
+import { GreenScorePrompt } from '@/components/dashboard/ScoreCard';
 import { api, qk } from '@/lib/api';
 
 /* Green score page: the official Green score from the server, its breakdown,
@@ -27,7 +28,7 @@ export default function GreenScore() {
           <h1 className="text-2xl font-bold flex items-center gap-2"><Leaf className="w-6 h-6 text-emerald-600" aria-hidden /><Term id="green" /></h1>
           <Button asChild variant="outline" className="gap-2"><Link href="/green-assessment"><RotateCcw className="w-4 h-4" aria-hidden />{assessment.data?.answers ? t('green.edit') : t('green.start')}</Link></Button>
         </div>
-        {scores.isLoading ? <LoadingState /> : scores.isError || !scores.data ? <ErrorState onRetry={() => scores.refetch()} /> : (() => {
+        {scores.isLoading ? <LoadingState /> : scores.isError || !scores.data ? <ErrorState onRetry={() => scores.refetch()} /> : !scores.data.green ? <GreenScorePrompt /> : (() => {
           const g = scores.data.green;
           const comps = Object.fromEntries(g.components.map((c) => [c.id, c.contribution]));
           const options = [
@@ -47,6 +48,7 @@ export default function GreenScore() {
                 <div className="h-2.5 rounded-full bg-muted overflow-hidden mb-2" role="progressbar" aria-valuenow={g.score} aria-valuemin={0} aria-valuemax={100} aria-label={t('score.green.title')}>
                   <div className="h-full bg-emerald-500" style={{ width: `${g.score}%` }} />
                 </div>
+                <p className="text-xs text-muted-foreground mb-2">{t('dash.green.indicative')}</p>
                 <p className="text-sm text-muted-foreground">
                   {g.score >= GREEN_THRESHOLD ? t('green.meets', { threshold: GREEN_THRESHOLD }) : t('green.below', { threshold: GREEN_THRESHOLD, gap: GREEN_THRESHOLD - g.score })}
                 </p>

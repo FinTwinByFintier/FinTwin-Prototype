@@ -6,6 +6,7 @@
     "tabs": {
       "business": "Business",
       "account": "Account",
+      "billing": "Billing & usage",
       "consents": "Consents",
       "data": "Connected data"
     },
@@ -99,17 +100,11 @@
       "passwordSaved": "Password changed",
       "demoNote": "This is the shared demo account: its email and password cannot be changed.",
       "planTitle": "Plan",
-      "plan": {
-        "free": "Free",
-        "premium": "Premium"
-      },
-      "freeBody": "Premium unlocks more simulation scenarios.",
-      "premiumBody": "You have FinTwin Premium.",
-      "upgrade": "Upgrade to Premium",
       "langEn": "English",
       "langAr": "العربية",
       "showPassword": "Show password",
-      "hidePassword": "Hide password"
+      "hidePassword": "Hide password",
+      "planBody": "Your plan follows your business size. See usage, payments and receipts in Billing & usage."
     },
     "errors": {
       "wrong_password": "Your current password is incorrect.",

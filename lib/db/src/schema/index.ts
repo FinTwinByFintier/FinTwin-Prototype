@@ -17,7 +17,14 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   name: text('name').notNull().default(''),
   language: text('language').notNull().default('en'),
-  plan: text('plan').notNull().default('free'),
+  /** micro | small | medium — follows the business size class (see lib/core billing.ts). */
+  plan: text('plan').notNull().default('micro'),
+  /** none | active | cancelled (a cancelled plan stays active until renewal_date). */
+  subscriptionStatus: text('subscription_status').notNull().default('none'),
+  renewalDate: timestamp('renewal_date', { withTimezone: true }),
+  /** Saved demo card: brand and last 4 digits only — never the full number, CVV or OTP. */
+  savedCardBrand: text('saved_card_brand'),
+  savedCardLast4: varchar('saved_card_last4', { length: 4 }),
   tourCompleted: boolean('tour_completed').notNull().default(false),
   isDemo: boolean('is_demo').notNull().default(false),
   ...timestamps,
@@ -189,7 +196,44 @@ export const greenAssessments = pgTable('green_assessments', {
   ...timestamps,
 }, (t) => [uniqueIndex('green_assessments_user_idx').on(t.userId)]);
 
+/**
+ * Demo payments (subscriptions, extra Pro simulations, statement sets). Only the card
+ * brand and last 4 digits are stored. status: pending (waiting for the one-time code) |
+ * paid | failed. otp_attempts counts wrong codes (max 3).
+ */
+export const payments = pgTable('payments', {
+  id: serial('id').primaryKey(),
+  userId: userRef(),
+  kind: text('kind').notNull(), // subscription | simulation | statements
+  item: text('item').notNull(), // plan id, scenario id, or 'report'
+  quantity: integer('quantity').notNull().default(1),
+  amountJod: money('amount_jod').notNull(),
+  status: text('status').notNull().default('pending'),
+  cardBrand: text('card_brand'),
+  cardLast4: varchar('card_last4', { length: 4 }),
+  reference: text('reference').notNull(),
+  otpAttempts: integer('otp_attempts').notNull().default(0),
+  ...timestamps,
+}, (t) => [index('payments_user_idx').on(t.userId, t.createdAt), uniqueIndex('payments_reference_idx').on(t.reference)]);
+
+/**
+ * One row per paid-feature use. included = counted against the plan's monthly allowance;
+ * otherwise payment_id points at the payment that covered it. Micro statement sets are
+ * free (included, no payment).
+ */
+export const usageEvents = pgTable('usage_events', {
+  id: serial('id').primaryKey(),
+  userId: userRef(),
+  kind: text('kind').notNull(), // simulation | statements
+  item: text('item').notNull(), // scenario id, or 'report'
+  included: boolean('included').notNull(),
+  paymentId: integer('payment_id').references(() => payments.id, { onDelete: 'set null' }),
+  ...timestamps,
+}, (t) => [index('usage_events_user_idx').on(t.userId, t.kind, t.createdAt)]);
+
 export type User = typeof users.$inferSelect;
+export type PaymentRow = typeof payments.$inferSelect;
+export type UsageEventRow = typeof usageEvents.$inferSelect;
 export type BusinessProfileRow = typeof businessProfiles.$inferSelect;
 export type ConnectionRow = typeof connections.$inferSelect;
 export type DocumentRow = typeof documents.$inferSelect;

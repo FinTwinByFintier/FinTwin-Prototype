@@ -1,14 +1,15 @@
 import { Router, type IRouter } from 'express';
 import { and, desc, eq } from 'drizzle-orm';
 import { db, greenAssessments, simulations, users, existingLoans } from '@workspace/db';
-import { SaveGreenAssessmentBody, SimulateBody } from '@workspace/api-zod';
+import { DownloadReportBody, SaveGreenAssessmentBody, SimulateBody } from '@workspace/api-zod';
 import {
   monthlyBreakdown, leftoverWhy, runway, baselineProjection, profileScores, buildInsights, determineCategory,
-  simulate, isPremiumScenario, type ScenarioId, type SimInputs,
+  simulate, isProScenario, type ScenarioId, type SimInputs, type Language,
 } from '@workspace/core';
 import { ah, HttpError, parse, requireAuth, uid } from '../lib/http';
 import { dataContext, getProfile, saveProfile, getUser } from '../services/profile';
 import { buildReportPdf } from '../services/report';
+import { billingState, openProRun, statementEntitlement } from '../services/billing';
 
 const router: IRouter = Router();
 router.use(['/scores', '/insights', '/report.pdf', '/green-assessment', '/simulate', '/simulations'], requireAuth);
@@ -23,7 +24,9 @@ export async function scoresPayload(userId: number) {
     profileStatus: p.status,
     hasNumbers: p.monthlyRevenue != null,
     credit,
-    green,
+    /** null until the green assessment is completed (no number is shown before that). */
+    green: d.greenAssessmentDone ? green : null,
+    greenAssessmentDone: d.greenAssessmentDone,
     connectedSources,
     dataContext: d,
     monthly: b,
@@ -46,14 +49,34 @@ router.get('/insights', ah(async (req, res) => {
   res.json({ insights });
 }));
 
-router.get('/report.pdf', ah(async (req, res) => {
-  const userId = uid(req);
+async function sendReport(res: import('express').Response, userId: number, langParam: unknown) {
   const user = await getUser(userId);
-  const lang = req.query.lang === 'ar' ? 'ar' : req.query.lang === 'en' ? 'en' : ((user?.language as 'en' | 'ar') ?? 'en');
+  const lang: Language = langParam === 'ar' ? 'ar' : langParam === 'en' ? 'en' : ((user?.language as Language) ?? 'en');
   const pdf = await buildReportPdf(userId, lang);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="fintwin-report-${new Date().toISOString().slice(0, 10)}.pdf"`);
   res.send(pdf);
+}
+
+/* A report is one "set of financial statements". On Micro it is free (plain GET).
+   Other plans claim a set first (POST /billing/use, or a paid checkout) and then
+   download it with POST — so a browser retry never counts twice. */
+router.get('/report.pdf', ah(async (req, res) => {
+  const userId = uid(req);
+  const { ent } = await billingState(userId);
+  if (ent.statements.mode !== 'free') {
+    throw new HttpError(402, 'statement_set_required', 'Claim or buy a statement set first.', { priceJod: ent.statements.priceJod });
+  }
+  await sendReport(res, userId, req.query.lang);
+}));
+
+router.post('/report.pdf', ah(async (req, res) => {
+  const body = parse(DownloadReportBody, req.body);
+  const userId = uid(req);
+  if (!(await statementEntitlement(userId, body.usageEventId))) {
+    throw new HttpError(402, 'statement_set_required', 'This statement set is not available. Claim or buy a new one.');
+  }
+  await sendReport(res, userId, body.lang);
 }));
 
 /* Green self-assessment: stored answers; solar / efficient equipment feed the green score. */
@@ -76,10 +99,13 @@ router.put('/green-assessment', ah(async (req, res) => {
 router.post('/simulate', ah(async (req, res) => {
   const body = parse(SimulateBody, req.body);
   const userId = uid(req);
-  const user = await getUser(userId);
   const scenario = body.scenario as ScenarioId;
-  if (isPremiumScenario(scenario) && user?.plan !== 'premium') {
-    throw new HttpError(402, 'premium_required', 'Available on FinTwin Premium.');
+  // Pro scenarios need an open run (pressed "Run": included in the plan or paid once).
+  if (isProScenario(scenario) && !(await openProRun(userId, scenario))) {
+    const { ent } = await billingState(userId);
+    throw new HttpError(402, 'pro_run_required', 'Pro scenario: start a run from your plan or pay once.', {
+      mode: ent.pro.mode, left: ent.pro.left, priceJod: ent.pro.priceJod,
+    });
   }
   const p = await getProfile(userId);
   if (p.monthlyRevenue == null) throw new HttpError(400, 'profile_incomplete', 'Add your monthly numbers first.');

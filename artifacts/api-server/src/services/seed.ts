@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import {
   db, users, businessProfiles, consents, connections, documents, simulations, loanApplications, existingLoans,
-  transactions, bankAccounts, greenAssessments, passwordResets,
+  transactions, bankAccounts, greenAssessments, passwordResets, payments, usageEvents,
 } from '@workspace/db';
 import { DEMO_EMAIL, registryLookup, demoAccounts, type ConsentType } from '@workspace/core';
 import { grantConsent, saveProfile } from './profile';
@@ -60,14 +60,18 @@ export async function ensureDemoUser(): Promise<number> {
     return again.id;
   }
   await seedProfile(u.id);
+  // Small business, no subscription yet: shows the paid buttons and lets the checkout be tried.
+  await db.update(users).set({ plan: 'small', subscriptionStatus: 'none' }).where(eq(users.id, u.id));
   return u.id;
 }
 
 /** Restore the demo account to its seed state. */
 export async function resetDemoData(userId: number) {
-  for (const t of [loanApplications, simulations, documents, transactions, existingLoans, bankAccounts, connections, consents, greenAssessments, passwordResets, businessProfiles]) {
+  for (const t of [usageEvents, payments, loanApplications, simulations, documents, transactions, existingLoans, bankAccounts, connections, consents, greenAssessments, passwordResets, businessProfiles]) {
     await db.delete(t).where(eq(t.userId, userId));
   }
-  await db.update(users).set({ plan: 'free', tourCompleted: false, name: 'Demo Owner' }).where(eq(users.id, userId));
+  await db.update(users).set({
+    plan: 'small', subscriptionStatus: 'none', renewalDate: null, savedCardBrand: null, savedCardLast4: null, tourCompleted: false, name: 'Demo Owner',
+  }).where(eq(users.id, userId));
   await seedProfile(userId);
 }

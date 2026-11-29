@@ -129,7 +129,9 @@ export function ProfileReview({ profileView, scores, connections }: { profileVie
       extra: src('collateralAvailable'),
     },
     { label: <Term id="credit" />, value: scores.hasNumbers ? t('loanPage.points', { n: scores.credit.score }) : null, extra: scores.hasNumbers ? <WhyButton why={scores.credit.why} title={t('ui.term.credit.label')} /> : null },
-    { label: <Term id="green" />, value: t('loanPage.points', { n: scores.green.score }), extra: <WhyButton why={scores.green.why} title={t('ui.term.green.label')} /> },
+    scores.green
+      ? { label: <Term id="green" />, value: t('loanPage.points', { n: scores.green.score }), extra: <WhyButton why={scores.green.why} title={t('ui.term.green.label')} /> }
+      : { label: <Term id="green" />, value: t('loans.value.assessmentMissing'), extra: <Link href="/green-assessment" className="text-primary hover:underline">{t('loans.fix.completeGreenAssessment')}</Link> },
   ];
 
   const d = scores.dataContext;

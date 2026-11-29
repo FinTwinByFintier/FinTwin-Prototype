@@ -24,11 +24,17 @@
     "credit": {
       "parts": "What makes up this score",
       "partScore": "{{score}}/100",
-      "weight": "weight {{pct}}%"
+      "weight": "weight {{pct}}%",
+      "short": "How ready your business looks for a loan"
     },
     "green": {
       "parts": "Where your points come from",
-      "points": "+{{n}}"
+      "points": "+{{n}}",
+      "short": "Based on your green assessment answers",
+      "findOut": "Find out your green score",
+      "findOutBody": "Answer a few questions about how your business uses energy and resources.",
+      "start": "Start the green assessment",
+      "indicative": "Indicative score based on your answers. It is not a certified environmental assessment."
     },
     "leftover": {
       "fromSales": "From {{sales}} of monthly sales",
@@ -41,7 +47,8 @@
     },
     "costs": {
       "title": "Monthly costs",
-      "total": "Total each month"
+      "total": "Total each month",
+      "details": "Details"
     },
     "chart": {
       "title": "Cash flow — next 4 months",
@@ -87,6 +94,11 @@
       "connected": "Connected",
       "notConnected": "Not connected",
       "connectMore": "Connect more data"
-    }
+    },
+    "sales": {
+      "title": "Monthly sales",
+      "sub": "From your saved monthly numbers"
+    },
+    "scoreDetails": "See how it's calculated"
   }
 }

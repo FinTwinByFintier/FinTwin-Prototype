@@ -8,4 +8,5 @@ export * from './loans';
 export * from './insights';
 export * from './demo';
 export * from './config';
+export * from './billing';
 export * from './i18n';

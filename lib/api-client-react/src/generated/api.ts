@@ -25,6 +25,7 @@ import type {
 import type {
   AccountUpdate,
   ApplyDocumentRequest,
+  CheckoutRequest,
   ClassificationRequest,
   ConnectPosRequest,
   ConsentGrant,
@@ -32,22 +33,27 @@ import type {
   ErrorResponse,
   EstimateRequest,
   ExistingLoanCreate,
+  ExportPaymentsCsvParams,
   ExtractRequest,
   ForgotPasswordRequest,
   GetReportPdfParams,
   GreenAssessmentRequest,
   HealthStatus,
   JsonResponse,
+  ListPaymentsParams,
   ListTransactionsParams,
   LoanApplicationCreate,
   LoginRequest,
   ProfileUpdate,
   RegisterRequest,
   RegistryLookupRequest,
+  ReportDownloadRequest,
   ResetPasswordRequest,
   SelectAccountsRequest,
   SimulateRequest,
-  UpgradeRequest
+  UpgradeRequest,
+  UseFeatureRequest,
+  VerifyCheckoutRequest
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -157,7 +163,7 @@ export const getGetConfigUrl = () => {
 }
 
 /**
- * @summary Public product configuration (premium price, demo mode)
+ * @summary Public product configuration (plan prices and allowances, demo checkout settings, demo mode)
  */
 export const getConfig = async ( options?: RequestInit): Promise<JsonResponse> => {
 
@@ -204,7 +210,7 @@ export type GetConfigQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Public product configuration (premium price, demo mode)
+ * @summary Public product configuration (plan prices and allowances, demo checkout settings, demo mode)
  */
 
 export function useGetConfig<TData = Awaited<ReturnType<typeof getConfig>>, TError = ErrorType<unknown>>(
@@ -2372,6 +2378,9 @@ export const getGetReportPdfUrl = (params?: GetReportPdfParams,) => {
   return stringifiedParams.length > 0 ? `/api/report.pdf?${stringifiedParams}` : `/api/report.pdf`
 }
 
+/**
+ * @summary Free statement set (Micro only); other plans use POST with a claimed usage event
+ */
 export const getReportPdf = async (params?: GetReportPdfParams, options?: RequestInit): Promise<Blob> => {
 
   return customFetch<Blob>(getGetReportPdfUrl(params),
@@ -2394,7 +2403,7 @@ export const getGetReportPdfQueryKey = (params?: GetReportPdfParams,) => {
     }
 
 
-export const getGetReportPdfQueryOptions = <TData = Awaited<ReturnType<typeof getReportPdf>>, TError = ErrorType<unknown>>(params?: GetReportPdfParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportPdf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetReportPdfQueryOptions = <TData = Awaited<ReturnType<typeof getReportPdf>>, TError = ErrorType<ErrorResponse>>(params?: GetReportPdfParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportPdf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -2413,11 +2422,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetReportPdfQueryResult = NonNullable<Awaited<ReturnType<typeof getReportPdf>>>
-export type GetReportPdfQueryError = ErrorType<unknown>
+export type GetReportPdfQueryError = ErrorType<ErrorResponse>
 
 
+/**
+ * @summary Free statement set (Micro only); other plans use POST with a claimed usage event
+ */
 
-export function useGetReportPdf<TData = Awaited<ReturnType<typeof getReportPdf>>, TError = ErrorType<unknown>>(
+export function useGetReportPdf<TData = Awaited<ReturnType<typeof getReportPdf>>, TError = ErrorType<ErrorResponse>>(
  params?: GetReportPdfParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportPdf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
@@ -2434,6 +2446,77 @@ export function useGetReportPdf<TData = Awaited<ReturnType<typeof getReportPdf>>
 
 
 
+
+export const getDownloadReportUrl = () => {
+
+
+
+
+  return `/api/report.pdf`
+}
+
+/**
+ * @summary Download a statement set claimed with POST /billing/use or paid through checkout
+ */
+export const downloadReport = async (reportDownloadRequest: ReportDownloadRequest, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadReportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(reportDownloadRequest)
+  }
+);}
+
+
+
+
+
+export const getDownloadReportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadReport>>, TError,{data: BodyType<ReportDownloadRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof downloadReport>>, TError,{data: BodyType<ReportDownloadRequest>}, TContext> => {
+
+const mutationKey = ['downloadReport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof downloadReport>>, {data: BodyType<ReportDownloadRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  downloadReport(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DownloadReportMutationResult = NonNullable<Awaited<ReturnType<typeof downloadReport>>>
+    export type DownloadReportMutationBody = BodyType<ReportDownloadRequest>
+    export type DownloadReportMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Download a statement set claimed with POST /billing/use or paid through checkout
+ */
+export const useDownloadReport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadReport>>, TError,{data: BodyType<ReportDownloadRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof downloadReport>>,
+        TError,
+        {data: BodyType<ReportDownloadRequest>},
+        TContext
+      > => {
+      return useMutation(getDownloadReportMutationOptions(options));
+    }
 
 export const getGetGreenAssessmentUrl = () => {
 
@@ -3331,7 +3414,8 @@ export const getUpgradePlanUrl = () => {
 }
 
 /**
- * @summary Demo checkout — accepts only the 4242 test card and stores nothing
+ * @deprecated
+ * @summary Legacy demo upgrade (test card only) — subscribes to the plan for the business size. Use /billing/checkout.
  */
 export const upgradePlan = async (upgradeRequest: UpgradeRequest, options?: RequestInit): Promise<JsonResponse> => {
 
@@ -3380,7 +3464,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpgradePlanMutationError = ErrorType<ErrorResponse>
 
     /**
- * @summary Demo checkout — accepts only the 4242 test card and stores nothing
+ * @deprecated
+ * @summary Legacy demo upgrade (test card only) — subscribes to the plan for the business size. Use /billing/checkout.
  */
 export const useUpgradePlan = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upgradePlan>>, TError,{data: BodyType<UpgradeRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -3463,4 +3548,803 @@ export const useResetDemo = <TError = ErrorType<ErrorResponse>,
       > => {
       return useMutation(getResetDemoMutationOptions(options));
     }
+
+export const getGetBillingUrl = () => {
+
+
+
+
+  return `/api/billing`
+}
+
+/**
+ * @summary Plan, subscription, this month's usage, entitlements and saved card
+ */
+export const getBilling = async ( options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getGetBillingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBillingQueryKey = () => {
+    return [
+    `/api/billing`
+    ] as const;
+    }
+
+
+export const getGetBillingQueryOptions = <TData = Awaited<ReturnType<typeof getBilling>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBilling>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBillingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBilling>>> = ({ signal }) => getBilling({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBilling>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBillingQueryResult = NonNullable<Awaited<ReturnType<typeof getBilling>>>
+export type GetBillingQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Plan, subscription, this month's usage, entitlements and saved card
+ */
+
+export function useGetBilling<TData = Awaited<ReturnType<typeof getBilling>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBilling>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBillingQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUseFeatureUrl = () => {
+
+
+
+
+  return `/api/billing/use`
+}
+
+/**
+ * @summary Use an included or free paid feature (Pro simulation run or statement set); 402 when it must be paid
+ */
+export const useFeature = async (useFeatureRequest: UseFeatureRequest, options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getUseFeatureUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(useFeatureRequest)
+  }
+);}
+
+
+
+
+
+export const getUseFeatureMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof useFeature>>, TError,{data: BodyType<UseFeatureRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof useFeature>>, TError,{data: BodyType<UseFeatureRequest>}, TContext> => {
+
+const mutationKey = ['useFeature'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof useFeature>>, {data: BodyType<UseFeatureRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  useFeature(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UseFeatureMutationResult = NonNullable<Awaited<ReturnType<typeof useFeature>>>
+    export type UseFeatureMutationBody = BodyType<UseFeatureRequest>
+    export type UseFeatureMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Use an included or free paid feature (Pro simulation run or statement set); 402 when it must be paid
+ */
+export const useUseFeature = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof useFeature>>, TError,{data: BodyType<UseFeatureRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof useFeature>>,
+        TError,
+        {data: BodyType<UseFeatureRequest>},
+        TContext
+      > => {
+      return useMutation(getUseFeatureMutationOptions(options));
+    }
+
+export const getStartCheckoutUrl = () => {
+
+
+
+
+  return `/api/billing/checkout`
+}
+
+/**
+ * @summary Demo checkout step 1 — checks the card (test card only) and sends the demo one-time code. Stores brand and last 4 only.
+ */
+export const startCheckout = async (checkoutRequest: CheckoutRequest, options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getStartCheckoutUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(checkoutRequest)
+  }
+);}
+
+
+
+
+
+export const getStartCheckoutMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startCheckout>>, TError,{data: BodyType<CheckoutRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startCheckout>>, TError,{data: BodyType<CheckoutRequest>}, TContext> => {
+
+const mutationKey = ['startCheckout'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startCheckout>>, {data: BodyType<CheckoutRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  startCheckout(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof startCheckout>>>
+    export type StartCheckoutMutationBody = BodyType<CheckoutRequest>
+    export type StartCheckoutMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Demo checkout step 1 — checks the card (test card only) and sends the demo one-time code. Stores brand and last 4 only.
+ */
+export const useStartCheckout = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startCheckout>>, TError,{data: BodyType<CheckoutRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startCheckout>>,
+        TError,
+        {data: BodyType<CheckoutRequest>},
+        TContext
+      > => {
+      return useMutation(getStartCheckoutMutationOptions(options));
+    }
+
+export const getVerifyCheckoutUrl = (id: number,) => {
+
+
+
+
+  return `/api/billing/checkout/${id}/verify`
+}
+
+/**
+ * @summary Demo checkout step 2 — verify the one-time code (3 attempts) and complete the purchase
+ */
+export const verifyCheckout = async (id: number,
+    verifyCheckoutRequest: VerifyCheckoutRequest, options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getVerifyCheckoutUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(verifyCheckoutRequest)
+  }
+);}
+
+
+
+
+
+export const getVerifyCheckoutMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCheckout>>, TError,{id: number;data: BodyType<VerifyCheckoutRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyCheckout>>, TError,{id: number;data: BodyType<VerifyCheckoutRequest>}, TContext> => {
+
+const mutationKey = ['verifyCheckout'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyCheckout>>, {id: number;data: BodyType<VerifyCheckoutRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  verifyCheckout(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof verifyCheckout>>>
+    export type VerifyCheckoutMutationBody = BodyType<VerifyCheckoutRequest>
+    export type VerifyCheckoutMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Demo checkout step 2 — verify the one-time code (3 attempts) and complete the purchase
+ */
+export const useVerifyCheckout = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCheckout>>, TError,{id: number;data: BodyType<VerifyCheckoutRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyCheckout>>,
+        TError,
+        {id: number;data: BodyType<VerifyCheckoutRequest>},
+        TContext
+      > => {
+      return useMutation(getVerifyCheckoutMutationOptions(options));
+    }
+
+export const getResendCheckoutCodeUrl = (id: number,) => {
+
+
+
+
+  return `/api/billing/checkout/${id}/resend`
+}
+
+export const resendCheckoutCode = async (id: number, options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getResendCheckoutCodeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResendCheckoutCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendCheckoutCode>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendCheckoutCode>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['resendCheckoutCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendCheckoutCode>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  resendCheckoutCode(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendCheckoutCodeMutationResult = NonNullable<Awaited<ReturnType<typeof resendCheckoutCode>>>
+
+    export type ResendCheckoutCodeMutationError = ErrorType<unknown>
+
+    export const useResendCheckoutCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendCheckoutCode>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resendCheckoutCode>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getResendCheckoutCodeMutationOptions(options));
+    }
+
+export const getCancelSubscriptionUrl = () => {
+
+
+
+
+  return `/api/billing/cancel`
+}
+
+/**
+ * @summary Cancel at the end of the period (demo); the plan stays active until the renewal date
+ */
+export const cancelSubscription = async ( options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getCancelSubscriptionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCancelSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelSubscription>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelSubscription>>, TError,void, TContext> => {
+
+const mutationKey = ['cancelSubscription'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelSubscription>>, void> = () => {
+
+
+          return  cancelSubscription(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof cancelSubscription>>>
+
+    export type CancelSubscriptionMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Cancel at the end of the period (demo); the plan stays active until the renewal date
+ */
+export const useCancelSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelSubscription>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cancelSubscription>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCancelSubscriptionMutationOptions(options));
+    }
+
+export const getResumeSubscriptionUrl = () => {
+
+
+
+
+  return `/api/billing/resume`
+}
+
+/**
+ * @summary Undo a cancellation before the renewal date
+ */
+export const resumeSubscription = async ( options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getResumeSubscriptionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResumeSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeSubscription>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resumeSubscription>>, TError,void, TContext> => {
+
+const mutationKey = ['resumeSubscription'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resumeSubscription>>, void> = () => {
+
+
+          return  resumeSubscription(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResumeSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof resumeSubscription>>>
+
+    export type ResumeSubscriptionMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Undo a cancellation before the renewal date
+ */
+export const useResumeSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeSubscription>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resumeSubscription>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getResumeSubscriptionMutationOptions(options));
+    }
+
+export const getRemoveSavedCardUrl = () => {
+
+
+
+
+  return `/api/billing/card`
+}
+
+export const removeSavedCard = async ( options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getRemoveSavedCardUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveSavedCardMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeSavedCard>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeSavedCard>>, TError,void, TContext> => {
+
+const mutationKey = ['removeSavedCard'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeSavedCard>>, void> = () => {
+
+
+          return  removeSavedCard(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveSavedCardMutationResult = NonNullable<Awaited<ReturnType<typeof removeSavedCard>>>
+
+    export type RemoveSavedCardMutationError = ErrorType<unknown>
+
+    export const useRemoveSavedCard = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeSavedCard>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeSavedCard>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRemoveSavedCardMutationOptions(options));
+    }
+
+export const getListPaymentsUrl = (params?: ListPaymentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/billing/history?${stringifiedParams}` : `/api/billing/history`
+}
+
+/**
+ * @summary Payment history, newest first, 20 per page
+ */
+export const listPayments = async (params?: ListPaymentsParams, options?: RequestInit): Promise<JsonResponse> => {
+
+  return customFetch<JsonResponse>(getListPaymentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPaymentsQueryKey = (params?: ListPaymentsParams,) => {
+    return [
+    `/api/billing/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof listPayments>>, TError = ErrorType<unknown>>(params?: ListPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPaymentsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPayments>>> = ({ signal }) => listPayments(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPayments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPaymentsQueryResult = NonNullable<Awaited<ReturnType<typeof listPayments>>>
+export type ListPaymentsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Payment history, newest first, 20 per page
+ */
+
+export function useListPayments<TData = Awaited<ReturnType<typeof listPayments>>, TError = ErrorType<unknown>>(
+ params?: ListPaymentsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPaymentsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getExportPaymentsCsvUrl = (params?: ExportPaymentsCsvParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/billing/history.csv?${stringifiedParams}` : `/api/billing/history.csv`
+}
+
+export const exportPaymentsCsv = async (params?: ExportPaymentsCsvParams, options?: RequestInit): Promise<string> => {
+
+  return customFetch<string>(getExportPaymentsCsvUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportPaymentsCsvQueryKey = (params?: ExportPaymentsCsvParams,) => {
+    return [
+    `/api/billing/history.csv`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportPaymentsCsvQueryOptions = <TData = Awaited<ReturnType<typeof exportPaymentsCsv>>, TError = ErrorType<unknown>>(params?: ExportPaymentsCsvParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof exportPaymentsCsv>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportPaymentsCsvQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportPaymentsCsv>>> = ({ signal }) => exportPaymentsCsv(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportPaymentsCsv>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ExportPaymentsCsvQueryResult = NonNullable<Awaited<ReturnType<typeof exportPaymentsCsv>>>
+export type ExportPaymentsCsvQueryError = ErrorType<unknown>
+
+
+
+export function useExportPaymentsCsv<TData = Awaited<ReturnType<typeof exportPaymentsCsv>>, TError = ErrorType<unknown>>(
+ params?: ExportPaymentsCsvParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof exportPaymentsCsv>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getExportPaymentsCsvQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReceiptPdfUrl = (id: number,) => {
+
+
+
+
+  return `/api/billing/payments/${id}/receipt.pdf`
+}
+
+/**
+ * Receipt for a paid demo payment. Accepts `?lang=en|ar` (defaults to the user's language).
+ */
+export const getReceiptPdf = async (id: number, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetReceiptPdfUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiptPdfQueryKey = (id: number,) => {
+    return [
+    `/api/billing/payments/${id}/receipt.pdf`
+    ] as const;
+    }
+
+
+export const getGetReceiptPdfQueryOptions = <TData = Awaited<ReturnType<typeof getReceiptPdf>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReceiptPdf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiptPdfQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiptPdf>>> = ({ signal }) => getReceiptPdf(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiptPdf>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetReceiptPdfQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiptPdf>>>
+export type GetReceiptPdfQueryError = ErrorType<unknown>
+
+
+
+export function useGetReceiptPdf<TData = Awaited<ReturnType<typeof getReceiptPdf>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReceiptPdf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetReceiptPdfQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

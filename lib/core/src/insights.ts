@@ -80,7 +80,9 @@ export function buildInsights(p: ProfileData, d: DataContext): Insight[] {
     });
   }
 
-  if (green.score < GREEN_THRESHOLD) {
+  if (!d.greenAssessmentDone) {
+    // No green score yet — the dashboard asks for the green assessment instead.
+  } else if (green.score < GREEN_THRESHOLD) {
     out.push({
       id: 'green_below', severity: 'info',
       title: { key: 'insight.greenBelow.title', params: { gap: GREEN_THRESHOLD - green.score } },

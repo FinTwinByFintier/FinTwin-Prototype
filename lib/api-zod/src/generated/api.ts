@@ -17,7 +17,7 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * @summary Public product configuration (premium price, demo mode)
+ * @summary Public product configuration (plan prices and allowances, demo checkout settings, demo mode)
  */
 export const GetConfigResponse = zod.record(zod.string(), zod.unknown())
 
@@ -400,11 +400,28 @@ export const GetScoresResponse = zod.record(zod.string(), zod.unknown())
 export const GetInsightsResponse = zod.record(zod.string(), zod.unknown())
 
 
+/**
+ * @summary Free statement set (Micro only); other plans use POST with a claimed usage event
+ */
 export const GetReportPdfQueryParams = zod.object({
   "lang": zod.enum(['en', 'ar']).optional()
 })
 
 export const GetReportPdfResponse = zod.unknown()
+
+
+/**
+ * @summary Download a statement set claimed with POST /billing/use or paid through checkout
+ */
+
+
+
+export const DownloadReportBody = zod.object({
+  "usageEventId": zod.number().min(1),
+  "lang": zod.enum(['en', 'ar']).optional()
+})
+
+export const DownloadReportResponse = zod.unknown()
 
 
 export const GetGreenAssessmentResponse = zod.record(zod.string(), zod.unknown())
@@ -568,7 +585,8 @@ export const DeleteAccountResponse = zod.void()
 
 
 /**
- * @summary Demo checkout — accepts only the 4242 test card and stores nothing
+ * @deprecated
+ * @summary Legacy demo upgrade (test card only) — subscribes to the plan for the business size. Use /billing/checkout.
  */
 export const upgradePlanBodyCardNumberMax = 30;
 
@@ -585,5 +603,128 @@ export const UpgradePlanResponse = zod.record(zod.string(), zod.unknown())
  * @summary Restore the demo account's seed data (demo account only)
  */
 export const ResetDemoResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Plan, subscription, this month's usage, entitlements and saved card
+ */
+export const GetBillingResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Use an included or free paid feature (Pro simulation run or statement set); 402 when it must be paid
+ */
+export const UseFeatureBody = zod.object({
+  "kind": zod.enum(['simulation', 'statements']),
+  "scenario": zod.enum(['late_payments', 'new_loan', 'equipment', 'seasonal']).optional()
+})
+
+export const UseFeatureResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Demo checkout step 1 — checks the card (test card only) and sends the demo one-time code. Stores brand and last 4 only.
+ */
+export const startCheckoutBodyCardNameMax = 120;
+
+export const startCheckoutBodyCardNumberMax = 30;
+
+export const startCheckoutBodyCardExpMonthMax = 12;
+
+export const startCheckoutBodyCardExpYearMin = 0;
+export const startCheckoutBodyCardExpYearMax = 99;
+
+
+
+export const StartCheckoutBody = zod.object({
+  "item": zod.object({
+  "kind": zod.enum(['subscription', 'simulation', 'statements']),
+  "plan": zod.enum(['small', 'medium']).optional(),
+  "scenario": zod.enum(['late_payments', 'new_loan', 'equipment', 'seasonal']).optional()
+}),
+  "card": zod.object({
+  "name": zod.string().min(1).max(startCheckoutBodyCardNameMax),
+  "number": zod.string().max(startCheckoutBodyCardNumberMax),
+  "expMonth": zod.number().min(1).max(startCheckoutBodyCardExpMonthMax),
+  "expYear": zod.number().min(startCheckoutBodyCardExpYearMin).max(startCheckoutBodyCardExpYearMax)
+}).optional(),
+  "useSavedCard": zod.boolean().optional(),
+  "saveCard": zod.boolean().optional()
+}).describe('Either `card` or `useSavedCard`. The CVV is checked in the browser and never sent.')
+
+export const StartCheckoutResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Demo checkout step 2 — verify the one-time code (3 attempts) and complete the purchase
+ */
+export const VerifyCheckoutParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const verifyCheckoutBodyOtpMax = 6;
+
+
+
+export const VerifyCheckoutBody = zod.object({
+  "otp": zod.string().max(verifyCheckoutBodyOtpMax)
+})
+
+export const VerifyCheckoutResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const ResendCheckoutCodeParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ResendCheckoutCodeResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Cancel at the end of the period (demo); the plan stays active until the renewal date
+ */
+export const CancelSubscriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Undo a cancellation before the renewal date
+ */
+export const ResumeSubscriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const RemoveSavedCardResponse = zod.void()
+
+
+/**
+ * @summary Payment history, newest first, 20 per page
+ */
+export const listPaymentsQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+
+export const ListPaymentsQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listPaymentsQueryMonthRegExp).optional(),
+  "page": zod.coerce.number().min(1).optional()
+})
+
+export const ListPaymentsResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const ExportPaymentsCsvQueryParams = zod.object({
+  "month": zod.coerce.string().optional(),
+  "lang": zod.enum(['en', 'ar']).optional()
+})
+
+export const ExportPaymentsCsvResponse = zod.unknown()
+
+
+/**
+ * Receipt for a paid demo payment. Accepts `?lang=en|ar` (defaults to the user's language).
+ */
+export const GetReceiptPdfParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetReceiptPdfResponse = zod.unknown()
 
 

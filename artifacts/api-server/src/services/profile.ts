@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql, isNull } from 'drizzle-orm';
 import {
-  db, businessProfiles, connections, documents, transactions, existingLoans, consents, users,
+  db, businessProfiles, connections, documents, transactions, existingLoans, consents, users, greenAssessments,
   type BusinessProfileRow,
 } from '@workspace/db';
 import {
@@ -123,6 +123,7 @@ export async function dataContext(userId: number): Promise<DataContext> {
     .select({ months: sql<number>`count(distinct to_char(${transactions.date}::date, 'YYYY-MM'))::int` })
     .from(transactions)
     .where(and(eq(transactions.userId, userId), eq(transactions.source, 'bank_demo')));
+  const [green] = await db.select({ id: greenAssessments.id }).from(greenAssessments).where(eq(greenAssessments.userId, userId));
   const has = (s: string) => conns.some((c) => c.source === s);
   const reviewed = (t: string) => docs.some((d) => d.documentType === t && (d.status === 'extracted' || d.status === 'applied'));
   return {
@@ -133,6 +134,7 @@ export async function dataContext(userId: number): Promise<DataContext> {
     bankTransactionMonths: months ?? 0,
     bankStatementUploaded: reviewed('bank_statement'),
     financialStatementsUploaded: reviewed('financial_statement'),
+    greenAssessmentDone: !!green,
   };
 }
 
@@ -162,7 +164,10 @@ export async function getUser(userId: number) {
 }
 
 export function publicUser(u: typeof users.$inferSelect) {
-  return { id: u.id, email: u.email, name: u.name, language: u.language, plan: u.plan, tourCompleted: u.tourCompleted, isDemo: u.isDemo, createdAt: u.createdAt };
+  return {
+    id: u.id, email: u.email, name: u.name, language: u.language, plan: u.plan, subscriptionStatus: u.subscriptionStatus,
+    renewalDate: u.renewalDate, tourCompleted: u.tourCompleted, isDemo: u.isDemo, createdAt: u.createdAt,
+  };
 }
 
 export { inArray };

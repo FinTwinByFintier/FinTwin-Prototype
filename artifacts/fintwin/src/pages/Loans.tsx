@@ -19,6 +19,8 @@ import { DemoBadge } from '@/components/common/DemoBadge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/QueryState';
 import { CriteriaList, StatusBadge } from '@/components/loans/Criteria';
 import { ProfileReview } from '@/components/loans/ProfileReview';
+import { PaidMark } from '@/components/billing/ProBadge';
+import { useExportReport } from '@/components/billing/PurchaseSheet';
 import { api, ApiError, qk, type LoanApplication } from '@/lib/api';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { useToast } from '@/hooks/use-toast';
@@ -178,6 +180,7 @@ function ProductCard({ product, selected, onSelect, onAnchor }: { product: Produ
 
 /* ── Page ───────────────────────────────────────────────────── */
 export default function Loans() {
+  const report = useExportReport();
   const { t, i18n } = useTranslation();
   const tm = useMsg();
   const qc = useQueryClient();
@@ -578,7 +581,14 @@ export default function Loans() {
             <Link href="/my-loans" className="text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t('loanPage.myLoansLink')}</Link>
           </div>
           {!submitted && <StepIndicator current={step} maxReached={product ? maxReached : 1} onGo={(s) => go(s)} />}
-          <div className="hidden lg:block w-24" />
+          <div className="flex lg:justify-end pb-2 lg:pb-0">
+            <PaidMark state={report.state}>
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void report.exportReport()} disabled={report.busy} aria-label={t('dash.actions.exportAria')}>
+                {report.busy ? <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" aria-hidden /> : <FileText className="w-3.5 h-3.5 me-1.5" aria-hidden />}{t('dash.actions.export')}
+              </Button>
+            </PaidMark>
+            {report.sheet}
+          </div>
         </div>
       </div>
       <main id="main" className="flex-grow container mx-auto px-4 py-8">

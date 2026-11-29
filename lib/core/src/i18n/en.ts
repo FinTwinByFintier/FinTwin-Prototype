@@ -191,12 +191,14 @@ export const coreEn = {
       twoYearsOrStatements: '2+ years or financial statements', declared: 'Declared ({{type}})', notDeclared: 'Not declared', money: '{{n}} JOD',
       maxMoney: 'Up to {{n}} JOD', maxMonths: 'Up to {{n}} months', dti: '{{n}}% of sales', below: 'Below {{n}}%', sources: '{{n}} sources',
       atLeastSources: 'At least {{n}}', percent: '{{n}}%', atLeastPercent: 'At least {{n}}%',
+      assessmentMissing: 'Complete the green assessment',
     },
     fix: {
       choosePurpose: 'Choose a green purpose', greenScore: 'See what raises your green score', addRegistration: 'Add your registration number',
       connectBank: 'Connect open banking or upload statements', uploadFinancials: 'Upload financial statements', declareCollateral: 'Declare collateral',
       changeAmount: 'Change the amount', changeTerm: 'Change the term', reduceDebt: 'Explore the effect of your loans', connectSources: 'Connect data sources',
       completeForm: 'Complete the application form',
+      completeGreenAssessment: 'Complete the green assessment',
     },
     purpose: {
       renewable_energy: 'Renewable energy', energy_efficiency: 'Energy efficiency', water_wastewater: 'Water and wastewater', green_mobility: 'Green mobility',
@@ -213,6 +215,19 @@ export const coreEn = {
     merchant: 'Merchant', amount: 'Amount', date: 'Date', registrationNumber: 'Registration number', capital: 'Capital',
     registrationDate: 'Registration date', annualRevenue: 'Annual revenue', annualExpenses: 'Annual expenses',
     type: { bank_statement: 'Bank statement', receipt: 'Receipt', registration_certificate: 'Registration certificate', financial_statement: 'Financial statements' },
+  },
+  billing: {
+    plan: { micro: 'Micro (Free)', small: 'Small', medium: 'Medium' },
+    service: {
+      subscription: 'Subscription · {{plan}}', simulation: 'Extra simulation · {{scenario}}', statements: 'Financial statements',
+    },
+    status: { paid: 'Paid', failed: 'Failed', pending: 'Pending' },
+    csv: { date: 'Date', service: 'Service', quantity: 'Quantity', amount: 'Amount (JOD)', status: 'Payment status', reference: 'Reference', card: 'Card' },
+    receipt: {
+      title: 'FinTwin receipt', reference: 'Reference', date: 'Date', item: 'Item', quantity: 'Quantity', amount: 'Amount', card: 'Card',
+      status: 'Payment status', period: 'Period', monthly: 'Monthly', oneOff: 'One-off',
+      demo: 'Demo — no payment was taken. This receipt is for demonstration only.',
+    },
   },
   month: { m01: 'Jan', m02: 'Feb', m03: 'Mar', m04: 'Apr', m05: 'May', m06: 'Jun', m07: 'Jul', m08: 'Aug', m09: 'Sep', m10: 'Oct', m11: 'Nov', m12: 'Dec' },
 } as const;

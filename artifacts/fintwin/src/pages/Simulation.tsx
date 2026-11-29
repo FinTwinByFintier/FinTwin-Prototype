@@ -3,10 +3,10 @@ import { Link, useLocation, useSearch } from 'wouter';
 import { Trans, useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Calculator, ChevronDown, Clock, Compass, CreditCard, History, Home as HomeIcon,
-  Landmark, Leaf, Loader2, Lock, Minus, Package, Sun, TrendingDown, Users, Snowflake, Sparkles,
+  AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Calculator, ChevronDown, Clock, Compass, CreditCard, Crown, History, Home as HomeIcon,
+  Landmark, Leaf, Loader2, Minus, Package, Play, Sun, TrendingDown, Users, Snowflake, Sparkles,
 } from 'lucide-react';
-import { FREE_SCENARIOS, SCENARIOS, type FieldSource, type ScenarioId, type SimInputs, type SimResult, type SimSide } from '@workspace/core';
+import { SCENARIOS, isProScenario, type FieldSource, type ScenarioId, type SimInputs, type SimResult, type SimSide } from '@workspace/core';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/button';
@@ -18,10 +18,12 @@ import { Term } from '@/components/common/Term';
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/QueryState';
 import { SimSlider, SimChoice } from '@/components/simulation/SimSlider';
 import { SimChart } from '@/components/simulation/SimChart';
-import { UpgradeDialog } from '@/components/simulation/UpgradeDialog';
+import { PurchaseSheet } from '@/components/billing/PurchaseSheet';
+import { PaidMark } from '@/components/billing/ProBadge';
+import { proState, useBilling, useConfig } from '@/components/billing/useBilling';
 import { GuidedTour, type TourStep } from '@/components/simulation/GuidedTour';
 import { useAuth } from '@/context/AuthContext';
-import { api, ApiError, qk, type Me, type SimRun } from '@/lib/api';
+import { api, ApiError, qk, type Me, type Receipt, type SimRun } from '@/lib/api';
 import { formatDate, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -165,7 +167,11 @@ export default function Simulation() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const search = useSearch();
-  const isPremium = user?.plan === 'premium';
+  const billingQ = useBilling();
+  const config = useConfig();
+  const billing = billingQ.data;
+  /** A Pro scenario can run when its "Run" is still open. */
+  const isOpen = useCallback((s: ScenarioId) => !isProScenario(s) || !!billing?.openProRuns.includes(s), [billing]);
 
   const profileQ = useQuery({ queryKey: qk.profile, queryFn: api.profile });
   const runsQ = useQuery({ queryKey: qk.simulations, queryFn: api.simulations });
@@ -177,8 +183,11 @@ export default function Simulation() {
   const [pending, setPending] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [afterUpgrade, setAfterUpgrade] = useState<{ scenario: ScenarioId; inputs?: SimInputs } | null>(null);
+  /** Pro scenario shown with its "Run" panel (no open run yet). */
+  const [gated, setGated] = useState<ScenarioId | null>(null);
+  const [gatedInputs, setGatedInputs] = useState<SimInputs | undefined>(undefined);
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
 
   const seq = useRef(0);
@@ -217,27 +226,61 @@ export default function Simulation() {
       if (my !== seq.current) return;
       if (e instanceof ApiError && e.status === 400 && e.code === 'profile_incomplete') setStatus('incomplete');
       else if (e instanceof ApiError && e.status === 402) {
-        setAfterUpgrade({ scenario: s, inputs });
-        setUpgradeOpen(true);
-        setStatus((st) => (st === 'loading' ? 'error' : st));
+        // The Pro run is no longer open: show its "Run" panel again.
+        setGated(s);
+        setGatedInputs(inputs);
+        void qc.invalidateQueries({ queryKey: qk.billing });
+        setStatus((st) => (st === 'loading' ? 'ready' : st));
       } else setStatus('error');
     } finally {
       if (my === seq.current) setPending(false);
     }
   }, [qc]);
 
-  const select = useCallback((s: ScenarioId, inputs?: SimInputs) => {
-    if (!isPremium && !FREE_SCENARIOS.includes(s)) {
-      setAfterUpgrade({ scenario: s, inputs });
-      setUpgradeOpen(true);
-      return;
-    }
+  const start = useCallback((s: ScenarioId, inputs?: SimInputs) => {
     window.clearTimeout(timer.current);
+    setGated(null);
     setScenario(s);
     const known = inputs ?? inputsRef.current[s];
     if (inputs) setInputsBy((prev) => ({ ...prev, [s]: inputs }));
     void run(s, known ?? {}, false, !known);
-  }, [isPremium, run]);
+  }, [run]);
+
+  const select = useCallback((s: ScenarioId, inputs?: SimInputs) => {
+    if (!isOpen(s)) {
+      // Pro scenario without an open run: nothing runs (or costs) until "Run" is pressed.
+      window.clearTimeout(timer.current);
+      setScenario(s);
+      setGated(s);
+      setGatedInputs(inputs);
+      return;
+    }
+    start(s, inputs);
+  }, [isOpen, start]);
+
+  /** "Run" on a Pro scenario: from the plan while included, otherwise the purchase sheet. */
+  const runPro = useCallback(async (s: ScenarioId) => {
+    setStarting(true);
+    try {
+      await api.useFeature({ kind: 'simulation', scenario: s });
+      await qc.invalidateQueries({ queryKey: qk.billing });
+      start(s, gatedInputs);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 402 || e.status === 403)) setPurchaseOpen(true);
+      else toast({ title: t('ui.errorGeneric'), variant: 'destructive' });
+    } finally {
+      setStarting(false);
+    }
+  }, [qc, start, gatedInputs, toast, t]);
+
+  const onPaid = useCallback((r: Receipt) => {
+    const s = gated ?? scenario;
+    if (r.kind === 'simulation') {
+      void qc.invalidateQueries({ queryKey: qk.billing }).then(() => start(s, gatedInputs));
+    } else {
+      void runPro(s); // subscribed: the run now comes from the plan
+    }
+  }, [gated, scenario, qc, start, gatedInputs, runPro]);
 
   // First load — only once the profile has monthly numbers (otherwise the empty state shows).
   const started = useRef(false);
@@ -251,27 +294,10 @@ export default function Simulation() {
   }, [hasNumbers, profileQ.isError, run]);
   useEffect(() => () => { window.clearTimeout(timer.current); window.clearTimeout(flashTimer.current); }, []);
 
-  // ?upgrade=1 opens the upgrade screen (linked from Profile).
+  // Old links (?upgrade=1) now go to the plans.
   useEffect(() => {
-    if (new URLSearchParams(search).get('upgrade') === '1') setUpgradeOpen(true);
-  }, [search]);
-
-  const onUpgradeOpenChange = (open: boolean) => {
-    setUpgradeOpen(open);
-    if (!open && new URLSearchParams(search).get('upgrade') === '1') setLocation('/simulation', { replace: true });
-  };
-
-  const onUpgraded = () => {
-    const next = afterUpgrade;
-    setAfterUpgrade(null);
-    if (next) {
-      window.clearTimeout(timer.current);
-      setScenario(next.scenario);
-      const known = next.inputs ?? inputsRef.current[next.scenario];
-      if (next.inputs) setInputsBy((prev) => ({ ...prev, [next.scenario]: next.inputs }));
-      void run(next.scenario, known ?? {}, false, !known);
-    }
-  };
+    if (new URLSearchParams(search).get('upgrade') === '1') setLocation('/plans', { replace: true });
+  }, [search, setLocation]);
 
   const setValue = (key: keyof SimInputs, v: number | string, commit: boolean) => {
     const s = scenarioRef.current;
@@ -286,11 +312,11 @@ export default function Simulation() {
   /* Guided tour: first visit only (stored on the user); "Guide me" replays it. */
   const tourShown = useRef(false);
   useEffect(() => {
-    if (user && !user.tourCompleted && status === 'ready' && !tourShown.current && !upgradeOpen) {
+    if (user && !user.tourCompleted && status === 'ready' && !tourShown.current && !purchaseOpen) {
       tourShown.current = true;
       setTourOpen(true);
     }
-  }, [user, status, upgradeOpen]);
+  }, [user, status, purchaseOpen]);
 
   const closeTour = useCallback((completed: boolean) => {
     setTourOpen(false);
@@ -375,29 +401,27 @@ export default function Simulation() {
           <div ref={pickerRef} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
             {SCENARIOS.map((s) => {
               const Icon = SCENARIO_ICONS[s];
-              const locked = !isPremium && !FREE_SCENARIOS.includes(s);
+              const pro = isProScenario(s);
               const active = scenario === s;
               return (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => select(s)}
-                  aria-pressed={active}
-                  aria-label={locked ? `${t(`sim.scenario.${s}`)} — ${t('simPage.premiumOnly')}` : undefined}
-                  className={cn(
-                    'flex flex-col gap-1.5 px-3 py-2.5 rounded-xl border text-start transition-all text-xs font-medium min-h-[64px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    locked ? 'border-dashed text-muted-foreground hover:bg-muted/40'
-                      : active ? 'border-primary bg-primary/10 text-primary shadow-sm'
-                        : 'bg-card hover:border-primary/40 hover:bg-muted/40',
-                  )}
-                >
-                  <span className="flex items-center gap-2 w-full">
-                    <Icon className="w-4 h-4 shrink-0" aria-hidden />
-                    <span className="leading-tight flex-1">{t(`sim.scenario.${s}`)}</span>
-                    {locked && <Lock className="w-3 h-3 shrink-0" aria-hidden />}
-                  </span>
-                  {locked && <span className="text-[10px] leading-tight">{t('simPage.premiumOnly')}</span>}
-                </button>
+                <PaidMark key={s} state={pro ? proState(billing, s) : { kind: 'none' }} className="flex">
+                  <button
+                    type="button"
+                    onClick={() => select(s)}
+                    aria-pressed={active}
+                    aria-label={pro ? `${t(`sim.scenario.${s}`)} — ${t('simPage.proScenario')}` : undefined}
+                    className={cn(
+                      'w-full flex flex-col gap-1.5 px-3 py-2.5 rounded-xl border text-start transition-all text-xs font-medium min-h-[64px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      active ? 'border-primary bg-primary/10 text-primary shadow-sm' : 'bg-card hover:border-primary/40 hover:bg-muted/40',
+                    )}
+                  >
+                    <span className="flex items-center gap-2 w-full">
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden />
+                      <span className="leading-tight flex-1">{t(`sim.scenario.${s}`)}</span>
+                    </span>
+                    {pro && <span className="text-[10px] leading-tight text-muted-foreground">{billing?.openProRuns.includes(s) ? t('simPage.proOpen') : t('simPage.proScenario')}</span>}
+                  </button>
+                </PaidMark>
               );
             })}
           </div>
@@ -406,7 +430,7 @@ export default function Simulation() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Controls */}
           <div className="lg:col-span-2 space-y-6">
-            <section aria-labelledby="sim-controls">
+            {gated !== scenario && <section aria-labelledby="sim-controls">
               <SectionTitle id="sim-controls">{t('simPage.controlsTitle', { scenario: t(`sim.scenario.${scenario}`) })}</SectionTitle>
               <Card innerRef={slidersRef} className="space-y-5">
                 {CONTROLS[scenario].map((c) => {
@@ -449,7 +473,7 @@ export default function Simulation() {
                   );
                 })}
               </Card>
-            </section>
+            </section>}
 
             {/* Recent runs */}
             <section aria-labelledby="sim-runs">
@@ -464,7 +488,7 @@ export default function Simulation() {
                       : (
                         <ul className="space-y-1.5">
                           {runsQ.data.simulations.map((r) => {
-                            const locked = !isPremium && !FREE_SCENARIOS.includes(r.scenario);
+                            const locked = !isOpen(r.scenario);
                             return (
                               <li key={r.id}>
                                 <button
@@ -475,7 +499,7 @@ export default function Simulation() {
                                 >
                                   <span className="flex items-center justify-between gap-2">
                                     <span className="text-xs font-semibold flex items-center gap-1.5">
-                                      {locked && <Lock className="w-3 h-3" aria-hidden />}
+                                      {locked && <Crown className="w-3 h-3 text-gold" aria-label={t('pay.paidFeature')} />}
                                       {t(`sim.scenario.${r.scenario}`)}
                                     </span>
                                     <span className="text-[10px] text-muted-foreground">{formatDate(r.createdAt)}</span>
@@ -501,7 +525,28 @@ export default function Simulation() {
                 <Button size="sm" variant="outline" onClick={() => select(scenario)}>{t('ui.retry')}</Button>
               </div>
             )}
-            {shown && (
+            {gated === scenario && (
+              <Card className="space-y-4" aria-labelledby="sim-gate-title">
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center shrink-0" aria-hidden><Crown className="w-5 h-5 text-gold" /></span>
+                  <div className="min-w-0 space-y-1">
+                    <h3 id="sim-gate-title" className="font-semibold">{t('simPage.gate.title', { scenario: t(`sim.scenario.${scenario}`) })}</h3>
+                    <p className="text-sm text-muted-foreground">
+                      {billing?.pro.mode === 'included'
+                        ? t('simPage.gate.included', { left: billing.pro.left, minutes: config.data?.proSimulationWindowMinutes ?? 60 })
+                        : billing?.pro.mode === 'subscribe' ? t('simPage.gate.subscribe')
+                          : t('simPage.gate.paid', { price: formatMoney(billing?.pro.priceJod ?? 0), minutes: config.data?.proSimulationWindowMinutes ?? 60 })}
+                    </p>
+                  </div>
+                </div>
+                <PaidMark state={proState(billing, scenario)}>
+                  <Button className="gap-2 rounded-full" onClick={() => void runPro(scenario)} disabled={starting || !billing}>
+                    {starting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Play className="w-4 h-4" aria-hidden />}{t('simPage.gate.run')}
+                  </Button>
+                </PaidMark>
+              </Card>
+            )}
+            {shown && gated !== scenario && (
               <>
                 <div ref={resultRef} className="bg-primary/5 border border-primary/20 rounded-3xl p-4 flex items-start gap-3" aria-live="polite">
                   <span className="w-8 h-8 rounded-xl bg-primary/15 flex items-center justify-center shrink-0 mt-0.5" aria-hidden>
@@ -522,8 +567,10 @@ export default function Simulation() {
                       beforeValue={shown.before.monthlyCosts} afterValue={shown.after.monthlyCosts} higherBetter={false} />
                     <BeforeAfter label={<Term id="credit" />} before={t('simPage.points', { n: shown.before.creditScore })} after={t('simPage.points', { n: shown.after.creditScore })}
                       beforeValue={shown.before.creditScore} afterValue={shown.after.creditScore} higherBetter />
-                    <BeforeAfter label={<Term id="green" />} before={t('simPage.points', { n: shown.before.greenScore })} after={t('simPage.points', { n: shown.after.greenScore })}
-                      beforeValue={shown.before.greenScore} afterValue={shown.after.greenScore} higherBetter />
+                    {shown.before.greenScore != null && shown.after.greenScore != null && (
+                      <BeforeAfter label={<Term id="green" />} before={t('simPage.points', { n: shown.before.greenScore })} after={t('simPage.points', { n: shown.after.greenScore })}
+                        beforeValue={shown.before.greenScore} afterValue={shown.after.greenScore} higherBetter />
+                    )}
                     <BeforeAfter
                       label={<Term id="runway" />}
                       before={runwayText(shown.before)}
@@ -653,7 +700,7 @@ export default function Simulation() {
       </main>
       <Footer />
 
-      <UpgradeDialog open={upgradeOpen} onOpenChange={onUpgradeOpenChange} onUpgraded={onUpgraded} />
+      <PurchaseSheet open={purchaseOpen} onOpenChange={setPurchaseOpen} item={{ kind: 'simulation', scenario: gated ?? scenario }} onPaid={onPaid} />
       <GuidedTour open={tourOpen} steps={tourSteps} onClose={closeTour} />
     </div>
   );

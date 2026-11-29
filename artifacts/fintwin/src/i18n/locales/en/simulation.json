@@ -8,7 +8,15 @@
     "loading": "Running your simulation…",
     "runError": "We couldn't update the simulation. Please try again.",
     "pickerTitle": "Choose a scenario",
-    "premiumOnly": "Available on FinTwin Premium",
+    "proScenario": "Pro scenario",
+    "proOpen": "Pro · open now",
+    "gate": {
+      "title": "{{scenario}} is a Pro scenario",
+      "included": "Running it uses 1 of your {{left}} included Pro simulations left this month. It then stays open for {{minutes}} minutes, so you can move the sliders freely.",
+      "paid": "Run it once for {{price}}, or subscribe to a plan with Pro simulations included. It then stays open for {{minutes}} minutes.",
+      "subscribe": "Pro scenarios are part of the Small and Medium plans. A micro business can subscribe to Small.",
+      "run": "Run"
+    },
     "controlsTitle": "Adjust: {{scenario}}",
     "control": {
       "hire": {
@@ -125,7 +133,7 @@
       "doneToast": "Tour complete — you can replay it with “Guide me”.",
       "picker": {
         "title": "Pick a scenario",
-        "body": "Choose the decision or event you want to test. Scenarios with a lock are part of FinTwin Premium."
+        "body": "Choose the decision or event you want to test. Pro scenarios are marked with a crown."
       },
       "sliders": {
         "title": "Move the sliders",

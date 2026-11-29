@@ -6,11 +6,13 @@
 import type {
   ProfileData, ClassificationResult, MonthlyBreakdown, Why, ReviewWarning, ScoreResult, Runway, ProjectionMonth,
   DataContext, Insight, SimResult, ScenarioId, SimInputs, LoanProduct, EligibilityResult, ProductId, EstimateResult,
-  RegistryRecord, DemoBank, DemoAccount, ExtractionField, DocumentType, ConsentType, Language, Plan,
+  RegistryRecord, DemoBank, DemoAccount, ExtractionField, DocumentType, ConsentType, Language, Plan, SubscriptionStatus,
+  Entitlements, PlanConfig, Msg,
 } from '@workspace/core';
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  /** Extra fields of the error body (e.g. attemptsLeft, priceJod). */
+  constructor(public status: number, public code: string, message: string, public data: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -30,8 +32,38 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? 'error', data.message ?? 'Request failed');
+  if (!res.ok) throw new ApiError(res.status, data.error ?? 'error', data.message ?? 'Request failed', data);
   return data as T;
+}
+
+/** Save a response body as a file (PDF, CSV). */
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+async function download(method: 'GET' | 'POST', path: string, filename: string, body?: unknown) {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method, credentials: 'same-origin',
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'network_error', 'Network error');
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data.error ?? 'error', data.message ?? 'Request failed', data);
+  }
+  saveBlob(await res.blob(), filename);
 }
 
 const get = <T>(p: string) => request<T>('GET', p);
@@ -41,8 +73,35 @@ const del = <T>(p: string) => request<T>('DELETE', p);
 
 /* ── Types returned by the API ── */
 export interface User {
-  id: number; email: string; name: string; language: Language; plan: Plan; tourCompleted: boolean; isDemo: boolean; createdAt: string;
+  id: number; email: string; name: string; language: Language; plan: Plan; subscriptionStatus: SubscriptionStatus; renewalDate: string | null;
+  tourCompleted: boolean; isDemo: boolean; createdAt: string;
 }
+export interface AppConfig {
+  plans: Array<PlanConfig & { id: Plan }>;
+  proScenarios: ScenarioId[];
+  coreScenarios: ScenarioId[];
+  proSimulationWindowMinutes: number;
+  statementSetDownloadHours: number;
+  checkout: { otpMaxAttempts: number; otpResendSeconds: number; phoneLast2: string };
+  demoMode: boolean;
+}
+export interface BillingView extends Entitlements {
+  savedCard: { brand: string; last4: string } | null;
+  /** Pro scenarios with an open run (sliders live without another charge). */
+  openProRuns: ScenarioId[];
+  demo: true;
+}
+export type CheckoutItem = { kind: 'subscription'; plan: Plan } | { kind: 'simulation'; scenario: ScenarioId } | { kind: 'statements' };
+export interface CheckoutStart {
+  checkoutId: number; amountJod: number; card: { brand: string; last4: string }; phoneLast2: string; demoCode: string;
+  maxAttempts: number; resendSeconds: number; renewalDate: string | null; demo: true;
+}
+export interface Receipt {
+  paymentId: number; reference: string; date: string; kind: CheckoutItem['kind']; item: string; quantity: number; amountJod: number;
+  status: 'paid' | 'failed' | 'pending'; cardBrand: string | null; cardLast4: string | null; usageEventId: number | null;
+}
+export interface PaymentRowView extends Receipt { service: Msg }
+export interface UseResult { usageEventId: number; included: boolean; alreadyOpen: boolean; openUntil: string | null }
 export interface Me { user: User; onboarding: { step: number; status: 'draft' | 'confirmed' } }
 export interface ProfileView {
   profile: ProfileData;
@@ -55,7 +114,9 @@ export interface ScoresView {
   profileStatus: 'draft' | 'confirmed';
   hasNumbers: boolean;
   credit: ScoreResult;
-  green: ScoreResult;
+  /** null until the green assessment is done */
+  green: ScoreResult | null;
+  greenAssessmentDone: boolean;
   connectedSources: number;
   dataContext: DataContext;
   monthly: MonthlyBreakdown;
@@ -91,7 +152,7 @@ export interface LoanApplication {
 
 /* ── Auth ── */
 export const api = {
-  config: () => get<{ premiumPriceJod: number | null; demoMode: boolean }>('/config'),
+  config: () => get<AppConfig>('/config'),
   me: () => get<Me>('/auth/me'),
   register: (b: { email: string; password: string; name?: string; language?: Language }) => post<Me>('/auth/register', b),
   login: (b: { email: string; password: string }) => post<Me>('/auth/login', b),
@@ -144,6 +205,9 @@ export const api = {
   scores: () => get<ScoresView>('/scores'),
   insights: () => get<{ insights: Insight[] }>('/insights'),
   reportUrl: (lang: Language) => `/api/report.pdf?lang=${lang}`,
+  /** Download a claimed or paid statement set (POST, so a retry never counts twice). */
+  downloadReport: (usageEventId: number, lang: Language) =>
+    download('POST', '/report.pdf', `fintwin-report-${new Date().toISOString().slice(0, 10)}.pdf`, { usageEventId, lang }),
   greenAssessment: () => get<{ answers: Record<string, unknown> | null; updatedAt: string | null }>('/green-assessment'),
   saveGreenAssessment: (answers: Record<string, unknown>) => put<{ answers: Record<string, unknown>; scores: ScoresView }>('/green-assessment', { answers }),
 
@@ -166,7 +230,26 @@ export const api = {
   updateAccount: (b: { name?: string; email?: string; language?: Language; tourCompleted?: boolean; currentPassword?: string; newPassword?: string }) =>
     put<{ user: User }>('/account', b),
   deleteAccount: () => del<void>('/account'),
-  upgrade: (cardNumber: string) => post<{ user: User; demo: true }>('/account/upgrade', { cardNumber }),
+
+  /* Billing (demo payments — only brand and last 4 are stored; the CVV never leaves the browser) */
+  billing: () => get<BillingView>('/billing'),
+  useFeature: (b: { kind: 'simulation'; scenario: ScenarioId } | { kind: 'statements' }) => post<UseResult>('/billing/use', b),
+  startCheckout: (b: { item: CheckoutItem; card?: { name: string; number: string; expMonth: number; expYear: number }; useSavedCard?: boolean }) =>
+    post<CheckoutStart>('/billing/checkout', b),
+  verifyCheckout: (id: number, otp: string, saveCard: boolean) => post<{ receipt: Receipt }>(`/billing/checkout/${id}/verify`, { otp, saveCard }),
+  resendCode: (id: number) => post<{ ok: true }>(`/billing/checkout/${id}/resend`),
+  cancelSubscription: () => post<Entitlements>('/billing/cancel'),
+  resumeSubscription: () => post<Entitlements>('/billing/resume'),
+  removeCard: () => del<void>('/billing/card'),
+  billingHistory: (month: string | null, page: number) => {
+    const q = new URLSearchParams({ page: String(page) });
+    if (month) q.set('month', month);
+    return get<{ payments: PaymentRowView[]; total: number; page: number; pageSize: number; months: string[] }>(`/billing/history?${q}`);
+  },
+  downloadHistoryCsv: (month: string | null, lang: Language) =>
+    download('GET', `/billing/history.csv?lang=${lang}${month ? `&month=${month}` : ''}`, `fintwin-billing-${month ?? 'all'}.csv`),
+  downloadReceipt: (paymentId: number, reference: string, lang: Language) =>
+    download('GET', `/billing/payments/${paymentId}/receipt.pdf?lang=${lang}`, `fintwin-receipt-${reference}.pdf`),
   resetDemo: () => post<{ ok: true }>('/demo/reset'),
 };
 
@@ -186,7 +269,9 @@ export const qk = {
   loanProducts: ['loan-products'] as const,
   loanApplications: ['loan-applications'] as const,
   greenAssessment: ['green-assessment'] as const,
+  billing: ['billing'] as const,
+  billingHistory: (month: string | null, page: number) => ['billing-history', month ?? 'all', page] as const,
 };
 
 /** Everything derived from the profile — invalidate after any profile/data change. */
-export const PROFILE_DERIVED_KEYS = [qk.profile, qk.scores, qk.insights, qk.loanProducts, qk.connections, ['transactions'], qk.existingLoans, qk.documents, qk.consents];
+export const PROFILE_DERIVED_KEYS = [qk.profile, qk.scores, qk.insights, qk.loanProducts, qk.connections, ['transactions'], qk.existingLoans, qk.documents, qk.consents, qk.billing];

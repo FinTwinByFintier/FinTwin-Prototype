@@ -512,6 +512,111 @@ export interface UpgradeRequest {
   cardNumber: string;
 }
 
+export type UseFeatureRequestKind = typeof UseFeatureRequestKind[keyof typeof UseFeatureRequestKind];
+
+
+export const UseFeatureRequestKind = {
+  simulation: 'simulation',
+  statements: 'statements',
+} as const;
+
+export type UseFeatureRequestScenario = typeof UseFeatureRequestScenario[keyof typeof UseFeatureRequestScenario];
+
+
+export const UseFeatureRequestScenario = {
+  late_payments: 'late_payments',
+  new_loan: 'new_loan',
+  equipment: 'equipment',
+  seasonal: 'seasonal',
+} as const;
+
+export interface UseFeatureRequest {
+  kind: UseFeatureRequestKind;
+  scenario?: UseFeatureRequestScenario;
+}
+
+export type CheckoutRequestItemKind = typeof CheckoutRequestItemKind[keyof typeof CheckoutRequestItemKind];
+
+
+export const CheckoutRequestItemKind = {
+  subscription: 'subscription',
+  simulation: 'simulation',
+  statements: 'statements',
+} as const;
+
+export type CheckoutRequestItemPlan = typeof CheckoutRequestItemPlan[keyof typeof CheckoutRequestItemPlan];
+
+
+export const CheckoutRequestItemPlan = {
+  small: 'small',
+  medium: 'medium',
+} as const;
+
+export type CheckoutRequestItemScenario = typeof CheckoutRequestItemScenario[keyof typeof CheckoutRequestItemScenario];
+
+
+export const CheckoutRequestItemScenario = {
+  late_payments: 'late_payments',
+  new_loan: 'new_loan',
+  equipment: 'equipment',
+  seasonal: 'seasonal',
+} as const;
+
+export type CheckoutRequestItem = {
+  kind: CheckoutRequestItemKind;
+  plan?: CheckoutRequestItemPlan;
+  scenario?: CheckoutRequestItemScenario;
+};
+
+export type CheckoutRequestCard = {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /** @maxLength 30 */
+  number: string;
+  /**
+     * @minimum 1
+     * @maximum 12
+     */
+  expMonth: number;
+  /**
+     * @minimum 0
+     * @maximum 99
+     */
+  expYear: number;
+};
+
+/**
+ * Either `card` or `useSavedCard`. The CVV is checked in the browser and never sent.
+ */
+export interface CheckoutRequest {
+  item: CheckoutRequestItem;
+  card?: CheckoutRequestCard;
+  useSavedCard?: boolean;
+  saveCard?: boolean;
+}
+
+export interface VerifyCheckoutRequest {
+  /** @maxLength 6 */
+  otp: string;
+}
+
+export type ReportDownloadRequestLang = typeof ReportDownloadRequestLang[keyof typeof ReportDownloadRequestLang];
+
+
+export const ReportDownloadRequestLang = {
+  en: 'en',
+  ar: 'ar',
+} as const;
+
+export interface ReportDownloadRequest {
+  /** @minimum 1 */
+  usageEventId: number;
+  lang?: ReportDownloadRequestLang;
+}
+
 export type JsonResponse = { [key: string]: unknown };
 
 /**
@@ -532,6 +637,30 @@ export type GetReportPdfLang = typeof GetReportPdfLang[keyof typeof GetReportPdf
 
 
 export const GetReportPdfLang = {
+  en: 'en',
+  ar: 'ar',
+} as const;
+
+export type ListPaymentsParams = {
+/**
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])$
+ */
+month?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+};
+
+export type ExportPaymentsCsvParams = {
+month?: string;
+lang?: ExportPaymentsCsvLang;
+};
+
+export type ExportPaymentsCsvLang = typeof ExportPaymentsCsvLang[keyof typeof ExportPaymentsCsvLang];
+
+
+export const ExportPaymentsCsvLang = {
   en: 'en',
   ar: 'ar',
 } as const;

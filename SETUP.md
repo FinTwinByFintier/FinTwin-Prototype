@@ -58,8 +58,11 @@ pnpm run test          # engine unit tests (lib/core) + API integration tests (n
 4. Deploy: the existing artifact configs build the API (`node artifacts/api-server/dist/index.mjs`, `NODE_ENV=production`) and serve the web app's static build.
 
 ## Configuration constants
-- `PREMIUM_PRICE_JOD` in `lib/core/src/config.ts` — `null` shows "Introductory pricing — coming soon".
-- Consent versions, demo card, upload limits: same file.
+- **All prices** live in `lib/core/src/config.ts` (`PLANS`): monthly price, price per financial statement set, price per extra Pro simulation, and what each plan includes (temporary values until the team confirms). The API serves them at `GET /api/config`; the web app never hard-codes a price.
+- `BANK_MONITORING_JOD_PER_MSME_MONTH` (5 JOD) — config only, no business-facing screen.
+- `PRO_SIMULATION_WINDOW_MINUTES` (60) — one Pro simulation = one press of "Run"; the scenario stays open this long.
+- Demo checkout: `DEMO_TEST_CARD` (4242 4242 4242 4242), `DEMO_OTP` (123456), 3 code attempts, 60 s resend. Only the card brand and last 4 digits are stored.
+- Consent versions, upload limits: same file.
 
 ## Production server (Ubuntu, no domain)
 Files in `deploy/`: `setup-server.sh` (one-time, idempotent), `deploy.sh` (each release), `nginx-fintwin.conf`, `fintwin-api.service`.

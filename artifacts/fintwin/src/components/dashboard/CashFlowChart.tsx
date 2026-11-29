@@ -14,7 +14,7 @@ function niceMax(v: number): number {
 }
 
 /** 4-month cash-flow chart from the API's flat projection (income vs expense). */
-export function CashFlowChart({ projection }: { projection: ProjectionMonth[] }) {
+export function CashFlowChart({ projection, className }: { projection: ProjectionMonth[]; className?: string }) {
   const { t } = useTranslation();
   const { lang, isRTL } = useLanguage();
   // Animate only on first load.
@@ -31,11 +31,11 @@ export function CashFlowChart({ projection }: { projection: ProjectionMonth[] })
   const max = useMemo(() => niceMax(Math.max(0, ...projection.flatMap((p) => [p.income, p.expense]))), [projection]);
 
   return (
-    <div className="h-56 w-full" role="img" aria-label={t('dash.chart.aria')} dir="ltr">
+    <div className={className ?? 'h-56 w-full'} role="img" aria-label={t('dash.chart.aria')} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }} barGap={4}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-          <XAxis dataKey="label" reversed={isRTL} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
+          <XAxis dataKey="label" reversed={isRTL} tickLine={false} axisLine={false} tick={{ fontSize: 13, fill: 'hsl(var(--foreground))' }} />
           <YAxis
             orientation={isRTL ? 'right' : 'left'}
             domain={[0, max]}
@@ -43,8 +43,8 @@ export function CashFlowChart({ projection }: { projection: ProjectionMonth[] })
             allowDataOverflow
             tickLine={false}
             axisLine={false}
-            width={52}
-            tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+            width={60}
+            tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
             tickFormatter={(v: number) => formatNumber(v)}
           />
           <Tooltip
@@ -52,8 +52,8 @@ export function CashFlowChart({ projection }: { projection: ProjectionMonth[] })
             contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, fontSize: 12, color: 'hsl(var(--foreground))' }}
             formatter={(value: number, name: string) => [formatMoney(value), name === 'income' ? t('dash.chart.income') : t('dash.chart.expense')]}
           />
-          <Bar dataKey="income" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} isAnimationActive={animate} maxBarSize={36} />
-          <Bar dataKey="expense" fill="hsl(var(--muted-foreground))" fillOpacity={0.35} radius={[6, 6, 0, 0]} isAnimationActive={animate} maxBarSize={36} />
+          <Bar dataKey="income" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} isAnimationActive={animate} maxBarSize={56} />
+          <Bar dataKey="expense" fill="hsl(var(--muted-foreground))" fillOpacity={0.35} radius={[6, 6, 0, 0]} isAnimationActive={animate} maxBarSize={56} />
         </BarChart>
       </ResponsiveContainer>
     </div>

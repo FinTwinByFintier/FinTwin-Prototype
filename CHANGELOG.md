@@ -55,3 +55,33 @@ All changes for the master-prompt upgrade, by phase. Branch: `feature/master-upg
 - **Simulation — months your cash lasts:** temporary scenarios (late payments, revenue drop, seasonal slowdown) were judged on the first month alone, as if a one-month dip repeated forever (e.g. a late payment recovered next month showed "cash lasts about 5 months"). Cash is now walked month by month over the 4-month projection (cash available + each month's left over), and only a shortfall that continues after the scenario is extrapolated. For lasting changes (hire, rent, loan, equipment) the result is unchanged (cash ÷ monthly shortfall). A new insight, "A short dip your cash covers", shows the lowest cash point and month; its Why? lists each month's left over. Month parameters are shown as month names in English and Arabic. 5 new engine tests.
 - **Simulation accuracy check:** every scenario was re-computed by an independent hand calculation (not using the engine) against the live API for 20 input sets — left over for each of the 4 months, monthly costs, credit and green scores, months your cash lasts and the cash warning — all match; the simulation's "before" credit score equals the dashboard's.
 - **Production hosting:** `deploy/` scripts for an Ubuntu server reached by IP (nginx + systemd + PostgreSQL, Let's Encrypt IP certificate, ufw, SSH key-only, fail2ban, automatic security updates); see SETUP.md. The API can listen on localhost only (`HOST`), no longer sends `X-Powered-By`, and when demo mode is off the Forgot-password page says plainly that email reset isn't available yet.
+
+## Dashboard, scores, plans and demo payments (29 Nov 2026)
+Branch `feature/pricing-dashboard-checkout`.
+
+### Decisions (temporary — for the team to confirm)
+- **One Pro simulation = one press of "Run"** on a Pro scenario. The sliders recalculate on every move, so counting each calculation would use up the allowance in seconds. After "Run", that scenario stays open for 60 minutes (`PRO_SIMULATION_WINDOW_MINUTES`) at no extra charge.
+- **Without a subscription**, the business size decides: Micro is free (core scenarios and statement sets, no Pro scenarios); Small and Medium pay as they go (3 JOD per Pro run, 5 JOD per statement set) with nothing included. Core scenarios are free for everyone.
+- **Usage resets each calendar month (UTC).** Demo renewals are applied when billing is next opened; a size-class change takes effect at the renewal. A subscription with no saved card ends at its renewal date.
+- **The demo account** is a Small business without a subscription and without a green assessment, so the paid buttons, the checkout and the "Find out your green score" prompt can all be tried. "Reset demo data" returns it to that state and clears its payments.
+- `POST /api/account/upgrade` (old one-field demo upgrade) still works for existing callers and is marked deprecated; the web app no longer uses it.
+
+### Dashboard (section 1)
+- Top row: four key figures — Monthly sales, Left over each month, Cash runway (highlighted, largest), Monthly costs (breakdown under "Details").
+- Cash flow chart full width and taller, with larger title, legend and axis labels.
+- Scores below the chart; insights next; recent transactions, existing loans and data coverage at the bottom. Cards keep their own height and line up at the top; one card per row on phones.
+- Smart insights show their key numbers in bold brand gold (a darker gold in light mode so it stays readable).
+
+### Scores (section 2)
+- Credit and green scores show only the number, a short label and the bar; "See how it's calculated" opens the components, weights and Why? (remembered per session).
+- No green score until the green assessment is done: the API returns `green: null`; the dashboard and Green score page show "Find out your green score"; the green insight, the simulation's green line and the PDF report's green score are hidden; the Jordan Kuwait Bank green-score check says "Complete the green assessment" with a link.
+- After the assessment: "Indicative score based on your answers. It is not a certified environmental assessment."
+
+### Plans, Pro marker, checkout, billing (sections 3–6)
+- Plans Micro (Free) 0 / Small 9 / Medium 25 JOD a month; 5 JOD per statement set and 3 JOD per extra Pro simulation for Small and Medium; Small includes 10 Pro simulations and 1 set, Medium 30 and 2. New `/plans` page (user menu and every upgrade prompt).
+- `users.plan` is now micro | small | medium with `subscription_status` and `renewal_date`; migration `0001_billing` maps old plans (premium → Small, or Medium for medium businesses, active; free → the size plan). New tables `payments` and `usage_events`.
+- Every paid action is checked on the server: Pro scenarios need an open run; the report PDF is a claimed set (POST), free GET only on Micro.
+- `ProBadge` (gold crown "Pro", top-end corner, label "Paid feature") on Export report (dashboard and loans — new button on the loans page), Pro scenario cards and Run; "Included · N left" while the plan covers it.
+- Step-by-step demo checkout: summary → card (masked, brand, Luhn, future expiry, hidden CVV that is never sent) → 6-digit code (demo 123456, 60 s resend, 3 attempts) → processing → receipt with PDF download, or failure with Try again. Saved demo card "Pay with •••• 4242" still asks for the code.
+- Profile → Billing & usage: plan, status, renewal, Change plan / Cancel (stays active until renewal) / Keep subscription, this month's usage, saved card with Remove, history (20 per page, month filter, CSV with BOM for Arabic, receipts).
+- "FinTwin Premium" removed everywhere (English and Arabic).

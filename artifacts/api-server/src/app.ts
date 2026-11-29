@@ -80,7 +80,7 @@ app.use("/api", (_req, res) => {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof HttpError) {
-    res.status(err.status).json({ error: err.code, message: err.message });
+    res.status(err.status).json({ ...(err.extra ?? {}), error: err.code, message: err.message });
     return;
   }
   if (err && typeof err === "object" && (err as { type?: string }).type === "entity.parse.failed") {

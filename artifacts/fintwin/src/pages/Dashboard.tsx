@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Link } from 'wouter';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertTriangle, ArrowRight, BarChart3, BadgeCheck, Building, CheckCircle2, ChevronRight, Circle, FileEdit, FileText,
-  FlaskConical, Landmark, Leaf, Lightbulb, PiggyBank, Receipt, Sparkles, Timer, Wallet,
+  AlertTriangle, ArrowRight, BarChart3, BadgeCheck, Building, CheckCircle2, ChevronDown, ChevronRight, Circle, FileEdit, FileText,
+  FlaskConical, Landmark, Leaf, Lightbulb, Loader2, PiggyBank, Receipt, ShoppingBag, Sparkles, Timer, Wallet,
 } from 'lucide-react';
 import { TOTAL_SOURCES, type Insight } from '@workspace/core';
 import { Navbar } from '@/components/layout/Navbar';
@@ -13,15 +13,17 @@ import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/button';
 import { Term } from '@/components/common/Term';
 import { WhyButton } from '@/components/common/Why';
-import { MsgText, useMsg } from '@/components/common/Msg';
+import { HighlightMsg, MsgText, useMsg } from '@/components/common/Msg';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { PaidMark } from '@/components/billing/ProBadge';
+import { useExportReport } from '@/components/billing/PurchaseSheet';
 import { DemoBadge } from '@/components/common/DemoBadge';
 import { SourceTag } from '@/components/common/SourceTag';
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/QueryState';
-import { ScoreCard } from '@/components/dashboard/ScoreCard';
+import { GreenScorePrompt, ScoreCard } from '@/components/dashboard/ScoreCard';
 import { CashFlowChart } from '@/components/dashboard/CashFlowChart';
 import { TransactionRow } from '@/components/dashboard/TransactionRow';
 import { sectorLabel } from '@/components/profile/labels';
-import { useLanguage } from '@/context/LanguageContext';
 import { api, qk, type ExistingLoan, type ProfileView, type ScoresView } from '@/lib/api';
 import { formatDate, formatMoney, formatMonth } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -39,13 +41,17 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function StatCard({ icon, label, children, why, delay = 0 }: { icon: ReactNode; label: ReactNode; children: ReactNode; why?: ReactNode; delay?: number }) {
+/** Key-figure card: small label, large bold number. `featured` = the most prominent one (cash runway). */
+function StatCard({ icon, label, children, why, delay = 0, featured = false }: { icon: ReactNode; label: ReactNode; children: ReactNode; why?: ReactNode; delay?: number; featured?: boolean }) {
   return (
-    <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} className="bg-card border rounded-2xl px-5 py-4 shadow-sm min-w-0">
-      <div className="flex items-start justify-between gap-2 mb-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 bg-muted rounded-xl flex items-center justify-center shrink-0 text-muted-foreground" aria-hidden>{icon}</div>
-          <h2 className="text-xs text-muted-foreground min-w-0">{label}</h2>
+    <motion.section
+      initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }}
+      className={cn('border rounded-2xl px-5 py-4 shadow-sm min-w-0', featured ? 'bg-primary/10 border-primary/60 ring-1 ring-primary/40' : 'bg-card')}
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className={cn('w-8 h-8 rounded-xl flex items-center justify-center shrink-0', featured ? 'bg-primary/20 text-foreground' : 'bg-muted text-muted-foreground')} aria-hidden>{icon}</div>
+          <h2 className={cn('text-xs min-w-0', featured ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{label}</h2>
         </div>
         {why}
       </div>
@@ -57,7 +63,7 @@ function StatCard({ icon, label, children, why, delay = 0 }: { icon: ReactNode; 
 /* ── Header ── */
 function Header({ profile, scores }: { profile: ProfileView; scores: ScoresView }) {
   const { t } = useTranslation();
-  const { lang } = useLanguage();
+  const report = useExportReport();
   const p = profile.profile;
   const cls = scores.classification;
   return (
@@ -88,11 +94,12 @@ function Header({ profile, scores }: { profile: ProfileView; scores: ScoresView 
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <a href={api.reportUrl(lang)} download aria-label={t('dash.actions.exportAria')}>
-            <FileText className="w-4 h-4 me-2" aria-hidden />{t('dash.actions.export')}
-          </a>
-        </Button>
+        <PaidMark state={report.state}>
+          <Button variant="outline" size="sm" onClick={() => void report.exportReport()} disabled={report.busy} aria-label={t('dash.actions.exportAria')}>
+            {report.busy ? <Loader2 className="w-4 h-4 me-2 animate-spin" aria-hidden /> : <FileText className="w-4 h-4 me-2" aria-hidden />}{t('dash.actions.export')}
+          </Button>
+        </PaidMark>
+        {report.sheet}
         <Button variant="outline" size="sm" asChild>
           <Link href="/onboarding/review"><FileEdit className="w-4 h-4 me-2" aria-hidden />{t('dash.actions.edit')}</Link>
         </Button>
@@ -107,9 +114,10 @@ function Header({ profile, scores }: { profile: ProfileView; scores: ScoresView 
   );
 }
 
-/* ── Stat strip: left over, months your cash lasts, monthly costs ── */
-function StatStrip({ scores, cashAvailable }: { scores: ScoresView; cashAvailable: number | null }) {
+/* ── Key figures: monthly sales, left over, cash runway (most prominent), monthly costs ── */
+function KeyFigures({ scores, cashAvailable }: { scores: ScoresView; cashAvailable: number | null }) {
   const { t } = useTranslation();
+  const [costsOpen, setCostsOpen] = useState(false);
   const m = scores.monthly;
   const rw = scores.runway;
   const negative = m.leftover < 0;
@@ -125,38 +133,46 @@ function StatStrip({ scores, cashAvailable }: { scores: ScoresView; cashAvailabl
     ['why.input.salaries', m.salaries],
     ['why.input.loanPayments', m.loanPayments],
   ];
+  const num = 'font-bold text-3xl leading-tight tabular-nums';
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-      <StatCard icon={<Wallet className="w-4 h-4" />} label={<Term id="leftover" />} why={<WhyButton why={scores.leftoverWhy} title={t('ui.term.leftover.label')} />}>
-        <p className={cn('font-bold text-2xl leading-tight tabular-nums', negative ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>
-          {formatMoney(m.leftover, { sign: true })}
-        </p>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 items-start">
+      <StatCard icon={<ShoppingBag className="w-4 h-4" />} label={t('dash.sales.title')}>
+        <p className={num}>{formatMoney(m.sales)}</p>
+        <p className="text-xs mt-1 text-muted-foreground">{t('dash.sales.sub')}</p>
+      </StatCard>
+
+      <StatCard icon={<Wallet className="w-4 h-4" />} label={<Term id="leftover" />} why={<WhyButton why={scores.leftoverWhy} title={t('ui.term.leftover.label')} />} delay={0.03}>
+        <p className={cn(num, negative ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>{formatMoney(m.leftover, { sign: true })}</p>
         <p className={cn('text-xs mt-1', negative ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>
           {negative ? t('dash.leftover.negative') : t('dash.leftover.fromSales', { sales: formatMoney(m.sales) })}
         </p>
       </StatCard>
 
-      <StatCard icon={<Timer className="w-4 h-4" />} label={<Term id="runway" />} why={<WhyButton why={rw.why} title={t('ui.term.runway.label')} />} delay={0.05}>
-        <p className={cn('font-bold leading-tight', rw.covers ? 'text-lg text-emerald-700 dark:text-emerald-400' : 'text-2xl text-amber-700 dark:text-amber-400')}>
+      <StatCard featured icon={<Timer className="w-4 h-4" />} label={<Term id="runway" />} why={<WhyButton why={rw.why} title={t('ui.term.runway.label')} />} delay={0.06}>
+        <p className={cn('font-extrabold leading-tight', rw.covers ? 'text-2xl text-emerald-700 dark:text-emerald-400' : 'text-4xl text-amber-700 dark:text-amber-400')}>
           {runwayText}
         </p>
-        {cashAvailable != null && (
-          <p className="text-xs mt-1 text-muted-foreground">{t('dash.runway.cash', { cash: formatMoney(cashAvailable) })}</p>
-        )}
+        {cashAvailable != null && <p className="text-xs mt-1 text-foreground/70">{t('dash.runway.cash', { cash: formatMoney(cashAvailable) })}</p>}
       </StatCard>
 
-      <StatCard icon={<Receipt className="w-4 h-4" />} label={t('dash.costs.title')} delay={0.1}>
-        <p className="font-bold text-2xl leading-tight tabular-nums">{formatMoney(m.totalCosts)}</p>
-        <p className="text-xs text-muted-foreground mt-1 mb-3">{t('dash.costs.total')}</p>
-        <dl className="space-y-1.5 text-xs border-t pt-3">
-          {costRows.map(([key, v]) => (
-            <div key={key} className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">{t(key)}</dt>
-              <dd className="font-medium tabular-nums">{formatMoney(v)}</dd>
-            </div>
-          ))}
-        </dl>
+      <StatCard icon={<Receipt className="w-4 h-4" />} label={t('dash.costs.title')} delay={0.09}>
+        <p className={num}>{formatMoney(m.totalCosts)}</p>
+        <Collapsible open={costsOpen} onOpenChange={setCostsOpen}>
+          <CollapsibleTrigger className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-foreground/80 hover:text-foreground rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t('dash.costs.details')}<ChevronDown className={cn('w-3.5 h-3.5 transition-transform', costsOpen && 'rotate-180')} aria-hidden />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <dl className="space-y-1.5 text-xs border-t pt-2.5 mt-2.5">
+              {costRows.map(([key, v]) => (
+                <div key={key} className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">{t(key)}</dt>
+                  <dd className="font-medium tabular-nums">{formatMoney(v)}</dd>
+                </div>
+              ))}
+            </dl>
+          </CollapsibleContent>
+        </Collapsible>
       </StatCard>
     </div>
   );
@@ -257,7 +273,7 @@ function Insights() {
       {q.isLoading ? <LoadingState /> : q.isError || !q.data ? <ErrorState onRetry={() => q.refetch()} /> : q.data.insights.length === 0 ? (
         <EmptyState title={t('dash.insights.empty')} />
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
           {q.data.insights.map((ins) => {
             const s = SEVERITY[ins.severity] ?? SEVERITY.info;
             const Icon = s.icon;
@@ -268,8 +284,8 @@ function Insights() {
                   <div className={cn('w-8 h-8 rounded-xl flex items-center justify-center shrink-0', s.cls)} aria-hidden><Icon className="w-4 h-4" /></div>
                   <div className="min-w-0 flex-grow space-y-1">
                     <p className="text-[10px] uppercase tracking-wide font-semibold text-muted-foreground">{t(`dash.insights.severity.${ins.severity}`)}</p>
-                    <p className="text-sm font-semibold leading-snug">{title}</p>
-                    <p className="text-xs text-muted-foreground leading-relaxed"><MsgText msg={ins.body} /></p>
+                    <p className="text-sm font-semibold leading-snug"><HighlightMsg msg={ins.title} /></p>
+                    <p className="text-sm text-muted-foreground leading-relaxed"><HighlightMsg msg={ins.body} /></p>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <WhyButton why={ins.why} title={title} />
                       <Link href={ins.nextStep.href} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -364,39 +380,39 @@ export default function Dashboard() {
   return (
     <Shell>
       <Header profile={profile} scores={scores} />
-      <StatStrip scores={scores} cashAvailable={profile.profile.cashAvailable} />
+      <KeyFigures scores={scores} cashAvailable={profile.profile.cashAvailable} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6 min-w-0">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <ScoreCard kind="credit" result={scores.credit} icon={<BarChart3 className="w-5 h-5" />} delay={0.05} />
-            <ScoreCard kind="green" result={scores.green} icon={<Leaf className="w-5 h-5" />} delay={0.1} />
+      {/* Cash flow: full width, the clearest emphasis on the page */}
+      <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }} className={cn(cardCls, 'mb-6')} aria-labelledby="dash-chart">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+          <div>
+            <h2 id="dash-chart" className="text-lg font-bold">{t('dash.chart.title')}</h2>
+            <p className="text-sm text-muted-foreground mt-0.5">{t('dash.chart.sub')}</p>
           </div>
-
-          <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className={cardCls} aria-labelledby="dash-chart">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
-              <div>
-                <h2 id="dash-chart" className="font-semibold">{t('dash.chart.title')}</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">{t('dash.chart.sub')}</p>
-              </div>
-              <div className="flex items-center gap-4 text-xs text-muted-foreground shrink-0" aria-hidden>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-primary inline-block" />{t('dash.chart.income')}</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-muted-foreground/40 inline-block" />{t('dash.chart.expense')}</span>
-              </div>
-            </div>
-            <CashFlowChart projection={scores.projection} />
-            <ul className="sr-only">
-              {scores.projection.map((p) => (
-                <li key={p.month}>{`${formatMonth(p.month)}: ${t('dash.chart.income')} ${formatMoney(p.income)}, ${t('dash.chart.expense')} ${formatMoney(p.expense)}`}</li>
-              ))}
-            </ul>
-          </motion.section>
-
-          <RecentTransactions />
+          <div className="flex items-center gap-5 text-sm font-medium shrink-0" aria-hidden>
+            <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-primary inline-block" />{t('dash.chart.income')}</span>
+            <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-muted-foreground/40 inline-block" />{t('dash.chart.expense')}</span>
+          </div>
         </div>
+        <CashFlowChart projection={scores.projection} className="h-72 sm:h-80 w-full" />
+        <ul className="sr-only">
+          {scores.projection.map((p) => (
+            <li key={p.month}>{`${formatMonth(p.month)}: ${t('dash.chart.income')} ${formatMoney(p.income)}, ${t('dash.chart.expense')} ${formatMoney(p.expense)}`}</li>
+          ))}
+        </ul>
+      </motion.section>
 
+      {/* Scores: the number first, details on demand */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6 items-start">
+        <ScoreCard kind="credit" result={scores.credit} icon={<BarChart3 className="w-5 h-5" />} delay={0.15} />
+        {scores.green ? <ScoreCard kind="green" result={scores.green} icon={<Leaf className="w-5 h-5" />} delay={0.18} /> : <GreenScorePrompt delay={0.18} />}
+      </div>
+
+      <div className="mb-6"><Insights /></div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="lg:col-span-2 min-w-0"><RecentTransactions /></div>
         <div className="space-y-6 min-w-0">
-          <Insights />
           <ExistingLoans />
           <Coverage scores={scores} />
         </div>

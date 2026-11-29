@@ -110,7 +110,7 @@ export function AccountSection({ onDelete }: { onDelete: () => void }) {
     toast({ title: t('prof.account.languageSaved', { lng: next }) });
   };
 
-  const plan = user?.plan ?? 'free';
+  const plan = user?.plan ?? 'micro';
 
   return (
     <div className="space-y-5">
@@ -191,13 +191,11 @@ export function AccountSection({ onDelete }: { onDelete: () => void }) {
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary/15 text-primary flex items-center justify-center shrink-0" aria-hidden><Crown className="w-5 h-5" /></div>
             <div>
-              <p className="font-semibold">{t(`prof.account.plan.${plan}`)}</p>
-              <p className="text-xs text-muted-foreground">{plan === 'premium' ? t('prof.account.premiumBody') : t('prof.account.freeBody')}</p>
+              <p className="font-semibold">{t(`billing.plan.${plan}`)}</p>
+              <p className="text-xs text-muted-foreground">{t('prof.account.planBody')}</p>
             </div>
           </div>
-          {plan !== 'premium' && (
-            <Button asChild><Link href="/simulation?upgrade=1">{t('prof.account.upgrade')}</Link></Button>
-          )}
+          <Button asChild variant="outline"><Link href="/profile#billing">{t('billingPage.title')}</Link></Button>
         </div>
       </SectionCard>
 

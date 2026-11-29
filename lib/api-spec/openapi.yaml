@@ -20,6 +20,7 @@ tags:
   - name: loans
   - name: consents
   - name: account
+  - name: billing
 paths:
   /healthz:
     get:
@@ -35,7 +36,7 @@ paths:
     get:
       operationId: getConfig
       tags: [health]
-      summary: Public product configuration (premium price, demo mode)
+      summary: Public product configuration (plan prices and allowances, demo checkout settings, demo mode)
       responses:
         "200": { $ref: "#/components/responses/Json" }
 
@@ -336,6 +337,7 @@ paths:
     get:
       operationId: getReportPdf
       tags: [scores]
+      summary: Free statement set (Micro only); other plans use POST with a claimed usage event
       parameters:
         - name: lang
           in: query
@@ -346,6 +348,23 @@ paths:
           content:
             application/pdf:
               schema: { type: string, format: binary }
+        "402": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: downloadReport
+      tags: [scores]
+      summary: Download a statement set claimed with POST /billing/use or paid through checkout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportDownloadRequest" }
+      responses:
+        "200":
+          description: PDF report
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "402": { $ref: "#/components/responses/Error" }
   /green-assessment:
     get:
       operationId: getGreenAssessment
@@ -472,7 +491,8 @@ paths:
     post:
       operationId: upgradePlan
       tags: [account]
-      summary: Demo checkout — accepts only the 4242 test card and stores nothing
+      deprecated: true
+      summary: Legacy demo upgrade (test card only) — subscribes to the plan for the business size. Use /billing/checkout.
       requestBody:
         required: true
         content:
@@ -489,6 +509,131 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Json" }
         "403": { $ref: "#/components/responses/Error" }
+
+  # ── Billing (demo payments) ────────────────────────────
+  /billing:
+    get:
+      operationId: getBilling
+      tags: [billing]
+      summary: Plan, subscription, this month's usage, entitlements and saved card
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /billing/use:
+    post:
+      operationId: useFeature
+      tags: [billing]
+      summary: Use an included or free paid feature (Pro simulation run or statement set); 402 when it must be paid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UseFeatureRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "402": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /billing/checkout:
+    post:
+      operationId: startCheckout
+      tags: [billing]
+      summary: Demo checkout step 1 — checks the card (test card only) and sends the demo one-time code. Stores brand and last 4 only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckoutRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /billing/checkout/{id}/verify:
+    post:
+      operationId: verifyCheckout
+      tags: [billing]
+      summary: Demo checkout step 2 — verify the one-time code (3 attempts) and complete the purchase
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyCheckoutRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /billing/checkout/{id}/resend:
+    post:
+      operationId: resendCheckoutCode
+      tags: [billing]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /billing/cancel:
+    post:
+      operationId: cancelSubscription
+      tags: [billing]
+      summary: Cancel at the end of the period (demo); the plan stays active until the renewal date
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /billing/resume:
+    post:
+      operationId: resumeSubscription
+      tags: [billing]
+      summary: Undo a cancellation before the renewal date
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /billing/card:
+    delete:
+      operationId: removeSavedCard
+      tags: [billing]
+      responses:
+        "204": { description: Saved demo card removed }
+  /billing/history:
+    get:
+      operationId: listPayments
+      tags: [billing]
+      summary: Payment history, newest first, 20 per page
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string, pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/Json" }
+  /billing/history.csv:
+    get:
+      operationId: exportPaymentsCsv
+      tags: [billing]
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string }
+        - name: lang
+          in: query
+          schema: { type: string, enum: [en, ar] }
+      responses:
+        "200":
+          description: CSV (UTF-8 with BOM)
+          content:
+            text/csv:
+              schema: { type: string }
+  /billing/payments/{id}/receipt.pdf:
+    get:
+      operationId: getReceiptPdf
+      tags: [billing]
+      description: Receipt for a paid demo payment. Accepts `?lang=en|ar` (defaults to the user's language).
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Receipt PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
 
 components:
   parameters:
@@ -712,3 +857,48 @@ components:
       required: [cardNumber]
       properties:
         cardNumber: { type: string, maxLength: 30 }
+    UseFeatureRequest:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [simulation, statements] }
+        scenario: { type: string, enum: [late_payments, new_loan, equipment, seasonal] }
+    CheckoutRequest:
+      type: object
+      additionalProperties: false
+      required: [item]
+      description: Either `card` or `useSavedCard`. The CVV is checked in the browser and never sent.
+      properties:
+        item:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [subscription, simulation, statements] }
+            plan: { type: string, enum: [small, medium] }
+            scenario: { type: string, enum: [late_payments, new_loan, equipment, seasonal] }
+        card:
+          type: object
+          additionalProperties: false
+          required: [name, number, expMonth, expYear]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 120 }
+            number: { type: string, maxLength: 30 }
+            expMonth: { type: integer, minimum: 1, maximum: 12 }
+            expYear: { type: integer, minimum: 0, maximum: 99 }
+        useSavedCard: { type: boolean }
+        saveCard: { type: boolean }
+    VerifyCheckoutRequest:
+      type: object
+      additionalProperties: false
+      required: [otp]
+      properties:
+        otp: { type: string, maxLength: 6 }
+    ReportDownloadRequest:
+      type: object
+      additionalProperties: false
+      required: [usageEventId]
+      properties:
+        usageEventId: { type: integer, minimum: 1 }
+        lang: { type: string, enum: [en, ar] }

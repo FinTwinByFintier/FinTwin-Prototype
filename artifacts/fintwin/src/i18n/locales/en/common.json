@@ -83,6 +83,8 @@
     "getStarted": "Get started",
     "profile": "Profile",
     "editFinancial": "Edit financial profile",
+    "billing": "Billing & usage",
+    "plans": "Plans",
     "resetDemo": "Reset demo data",
     "logout": "Log out",
     "lightMode": "Switch to light theme",

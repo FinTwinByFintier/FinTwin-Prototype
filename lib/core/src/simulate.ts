@@ -14,7 +14,6 @@ import { GREEN_THRESHOLD } from './loans';
 export const SCENARIOS = ['hire', 'revenue_drop', 'rent_increase', 'late_payments', 'new_loan', 'equipment', 'seasonal'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const FREE_SCENARIOS: ScenarioId[] = ['hire', 'revenue_drop', 'rent_increase'];
-export const isPremiumScenario = (s: ScenarioId) => !FREE_SCENARIOS.includes(s);
 
 export const SOLAR_UTILITY_SAVING = 0.15;
 export const EFFICIENCY_UTILITY_SAVING = 0.05;
@@ -47,7 +46,8 @@ export interface SimSide {
   leftover: number;
   monthlyCosts: number;
   creditScore: number;
-  greenScore: number;
+  /** null until the green assessment is completed */
+  greenScore: number | null;
   runwayMonths: number | null;
   runwayCovers: boolean;
 }
@@ -147,7 +147,7 @@ function side(p: ProfileData, b: MonthlyBreakdown, d: DataContext, opts: { newLo
     leftover: round(leftover, 3),
     monthlyCosts: round((opts.incomeForScore ?? b.sales) - leftover, 3),
     creditScore: credit.score,
-    greenScore: green.score,
+    greenScore: d.greenAssessmentDone ? green.score : null,
     runwayMonths: rw.months,
     runwayCovers: rw.covers,
   };
@@ -289,7 +289,7 @@ export function simulate(scenario: ScenarioId, rawInputs: SimInputs, p: ProfileD
       why: { inputs: [{ labelKey: 'why.input.leftover', value: after.leftover, format: 'money' }, { labelKey: 'why.input.newLoanAmount', value: newLoanAmount, format: 'money' }], rule: { key: 'why.rule.credit.simChange' } },
     });
   }
-  if (before.greenScore < GREEN_THRESHOLD && after.greenScore >= GREEN_THRESHOLD) {
+  if (before.greenScore != null && after.greenScore != null && before.greenScore < GREEN_THRESHOLD && after.greenScore >= GREEN_THRESHOLD) {
     insights.push({
       id: 'green_unlocked', key: 'sim.insight.greenUnlocked', params: { before: before.greenScore, after: after.greenScore, threshold: GREEN_THRESHOLD },
       why: { inputs: [{ labelKey: 'why.input.solar', value: solar, format: 'bool' }, { labelKey: 'why.input.efficiency', value: efficiency, format: 'bool' }], rule: { key: 'why.rule.green.threshold', params: { threshold: GREEN_THRESHOLD, solar: GREEN_POINTS.solar, efficiency: GREEN_POINTS.efficiency } } },

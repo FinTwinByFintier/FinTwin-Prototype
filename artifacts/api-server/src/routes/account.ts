@@ -3,17 +3,30 @@ import bcrypt from 'bcryptjs';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { db, consents, users } from '@workspace/db';
 import { GrantConsentBody, UpdateAccountBody, UpgradePlanBody } from '@workspace/api-zod';
-import { CONSENT_TYPES, DEMO_TEST_CARD, PREMIUM_PRICE_JOD, type ConsentType } from '@workspace/core';
+import {
+  CONSENT_TYPES, PLANS, PLAN_IDS, PRO_SCENARIOS, FREE_SCENARIOS, PRO_SIMULATION_WINDOW_MINUTES, STATEMENT_SET_DOWNLOAD_HOURS,
+  OTP_MAX_ATTEMPTS, OTP_RESEND_SECONDS, DEMO_PHONE_LAST2, type ConsentType,
+} from '@workspace/core';
 import { ah, HttpError, parse, requireAuth, uid } from '../lib/http';
 import { getUser, grantConsent, publicUser } from '../services/profile';
 import { disconnectSource, removeAllDocuments } from '../services/sources';
 import { resetDemoData } from '../services/seed';
 import { isDemoMode } from './auth';
+import { legacyUpgrade } from '../services/billing';
 
 const router: IRouter = Router();
 
 router.get('/config', (_req, res) => {
-  res.json({ premiumPriceJod: PREMIUM_PRICE_JOD, demoMode: isDemoMode() });
+  // Every price shown on the site comes from here (lib/core/src/config.ts).
+  res.json({
+    plans: PLAN_IDS.map((id) => ({ id, ...PLANS[id] })),
+    proScenarios: PRO_SCENARIOS,
+    coreScenarios: FREE_SCENARIOS,
+    proSimulationWindowMinutes: PRO_SIMULATION_WINDOW_MINUTES,
+    statementSetDownloadHours: STATEMENT_SET_DOWNLOAD_HOURS,
+    checkout: { otpMaxAttempts: OTP_MAX_ATTEMPTS, otpResendSeconds: OTP_RESEND_SECONDS, phoneLast2: DEMO_PHONE_LAST2 },
+    demoMode: isDemoMode(),
+  });
 });
 
 router.use(['/consents', '/account', '/demo'], requireAuth);
@@ -92,14 +105,12 @@ router.delete('/account', ah(async (req, res) => {
   });
 }));
 
+/** Deprecated: kept so existing callers work. The web app uses /billing/checkout (card + one-time code). */
 router.post('/account/upgrade', ah(async (req, res) => {
   const { cardNumber } = parse(UpgradePlanBody, req.body);
-  // Demo checkout: only the test card is accepted, nothing is stored.
-  if (cardNumber.replace(/[\s-]/g, '') !== DEMO_TEST_CARD) {
-    throw new HttpError(400, 'card_declined', 'Demo checkout accepts only the test card 4242 4242 4242 4242.');
-  }
-  const [u] = await db.update(users).set({ plan: 'premium' }).where(eq(users.id, uid(req))).returning();
-  res.json({ user: publicUser(u), demo: true });
+  await legacyUpgrade(uid(req), cardNumber);
+  const u = await getUser(uid(req));
+  res.json({ user: publicUser(u!), demo: true });
 }));
 
 router.post('/demo/reset', ah(async (req, res) => {

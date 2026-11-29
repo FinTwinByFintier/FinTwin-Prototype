@@ -8,7 +8,8 @@ declare module 'express-session' {
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, public code: string, message?: string) {
+  /** `extra` is merged into the JSON error body (e.g. { attemptsLeft: 2 }). Never put card data in it. */
+  constructor(public status: number, public code: string, message?: string, public extra?: Record<string, unknown>) {
     super(message ?? code);
   }
 }

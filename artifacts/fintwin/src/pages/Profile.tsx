@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Link } from 'wouter';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, BadgeCheck, Building2, CheckCircle2, Circle, Database, ShieldCheck, UserCog } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Building2, CheckCircle2, Circle, CreditCard, Database, ShieldCheck, UserCog } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from '@/components/common/QueryState';
 import { BusinessSection } from '@/components/profile/BusinessSection';
 import { RegistrationSection } from '@/components/profile/RegistrationSection';
 import { AccountSection } from '@/components/profile/AccountSection';
+import { BillingSection } from '@/components/profile/BillingSection';
 import { ConsentsSection } from '@/components/profile/ConsentsSection';
 import { ConnectedDataSection } from '@/components/profile/ConnectedDataSection';
 import { DeleteAccountDialog } from '@/components/profile/DeleteAccountDialog';
@@ -20,17 +21,18 @@ import { useAuth } from '@/context/AuthContext';
 import { api, qk } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-type Tab = 'business' | 'account' | 'consents' | 'data';
+type Tab = 'business' | 'account' | 'billing' | 'consents' | 'data';
 const TABS: { id: Tab; icon: typeof Building2 }[] = [
   { id: 'business', icon: Building2 },
   { id: 'account', icon: UserCog },
+  { id: 'billing', icon: CreditCard },
   { id: 'consents', icon: ShieldCheck },
   { id: 'data', icon: Database },
 ];
 
 function tabFromHash(hash: string): Tab {
   const h = hash.replace(/^#/, '');
-  if (h === 'account' || h === 'consents' || h === 'data') return h;
+  if (h === 'account' || h === 'billing' || h === 'consents' || h === 'data') return h;
   return 'business'; // '#business', '#registration' and no hash
 }
 
@@ -136,6 +138,7 @@ export default function Profile() {
                 </>
               )}
               {tab === 'account' && <AccountSection onDelete={() => setDeleteOpen(true)} />}
+              {tab === 'billing' && <BillingSection />}
               {tab === 'consents' && <ConsentsSection onOfferDelete={() => setDeleteOpen(true)} />}
               {tab === 'data' && <ConnectedDataSection />}
             </motion.div>

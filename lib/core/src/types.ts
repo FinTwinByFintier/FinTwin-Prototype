@@ -5,7 +5,9 @@ export type Category = 'micro' | 'small' | 'medium';
 export type InputMethod = 'know' | 'estimate';
 export type RevenuePattern = 'steady' | 'seasonal' | 'irregular';
 export type ProfileStatus = 'draft' | 'confirmed';
-export type Plan = 'free' | 'premium';
+/** Subscription plan; follows the business size class (see billing.ts). */
+export type Plan = 'micro' | 'small' | 'medium';
+export type SubscriptionStatus = 'none' | 'active' | 'cancelled';
 export type Language = 'en' | 'ar';
 
 /** Where a profile value came from. */
@@ -126,6 +128,8 @@ export interface DataContext {
   bankTransactionMonths: number;
   bankStatementUploaded: boolean;
   financialStatementsUploaded: boolean;
+  /** The green self-assessment form has been completed. Until then no green score is shown. */
+  greenAssessmentDone: boolean;
 }
 
 export const EMPTY_DATA_CONTEXT: DataContext = {
@@ -136,6 +140,7 @@ export const EMPTY_DATA_CONTEXT: DataContext = {
   bankTransactionMonths: 0,
   bankStatementUploaded: false,
   financialStatementsUploaded: false,
+  greenAssessmentDone: false,
 };
 
 /** A translatable message: an i18n key plus interpolation params. */
